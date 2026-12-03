@@ -1,0 +1,35 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+PASS map blocks unseen crane input
+PASS reach winch from approach 0
+PASS lamp and receiving cradle inside camera margin
+PASS D moves cargo to screen right
+MARK berth-0 3
+PASS prediction vs release, recovery distance 0.0
+PASS same cargo recovered, input restored
+PASS map blocks unseen crane input
+PASS reach winch from approach 1
+PASS lamp and receiving cradle inside camera margin
+PASS D moves cargo to screen right
+MARK berth-1 10
+PASS prediction vs release, recovery distance 0.0
+PASS same cargo recovered, input restored
+PASS map blocks unseen crane input
+PASS reach winch from approach 2
+PASS lamp and receiving cradle inside camera margin
+PASS D moves cargo to screen right
+MARK berth-2 16
+PASS prediction vs release, recovery distance 0.0
+PASS same cargo recovered, input restored
+PASS map blocks unseen crane input
+PASS reach winch from approach 3
+PASS lamp and receiving cradle inside camera margin
+PASS D moves cargo to screen right
+MARK berth-3 23
+PASS prediction vs release, recovery distance 0.0
+PASS same cargo recovered, input restored
+PASS cradle catches rim without phantom damage
+PASS rim marker and actual contact coincide
+PASS rim catch saves installed lamp
+INSTALL ERRORS 0

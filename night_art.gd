@@ -12,6 +12,9 @@ var flames:Array[Node3D]=[]
 var wisps:Array[Node3D]=[]
 var moon:Node3D
 var oars:Array[Node3D]=[]
+var rower:Node3D
+var rower_sleeves:Array[Node3D]=[]
+var rower_hands:Array[Node3D]=[]
 var rudder:Node3D
 var lantern:Node3D
 var water_mat:ShaderMaterial
@@ -38,20 +41,25 @@ func label(p:Node3D,at:Vector3,words:String,face:Font,tint:String)->Label3D:
 	l.modulate=Color(tint);l.outline_modulate=Color("#142434");l.outline_size=7;l.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	p.add_child(l);return l
 
+var sculpted_horizon:=false
+
 func horizon(p:Node3D)->void:
 	var sea:=art.box(p,Vector3(0,-0.76,0),Vector3(330,0.40,300),"#293654")
 	water_mat=ShaderMaterial.new();water_mat.shader=preload("res://stygian_water.gdshader");sea.material_override=water_mat
-	for i in 27:
-		var a:=i*TAU/27;var dir:=Vector3(cos(a),0,sin(a))
-		var at:Vector3=dir*(66+i%5*2.9)
-		var h:float=8.3+(i%7)*3.3+sin(i*1.72)*3
-		var crag:=art.ball(p,at-Vector3.UP*2.6,Vector3(18+i%6*1.8,h,15.0),"#485368" if i%3 else "#65627a",true)
-		crag.rotation.y=i*1.4
-		if i%3==1:
-			var c:=art.group(p,at+Vector3.UP*(h*0.42-2.8))
-			for j in 4:
-				art.cyl(c,Vector3(j*1.5,1.6,0),0.31,0.23,3.2,MARBLE,8)
-			art.box(c,Vector3(2.25,3.35,0),Vector3(6,0.42,1.0),MARBLE)
+	if sculpted_horizon:
+		preload("res://night_headlands.gd").new().build(p,art)
+	else:
+		for i in 27:
+			var a:=i*TAU/27;var dir:=Vector3(cos(a),0,sin(a))
+			var at:Vector3=dir*(66+i%5*2.9)
+			var h:float=8.3+(i%7)*3.3+sin(i*1.72)*3
+			var crag:=art.ball(p,at-Vector3.UP*2.6,Vector3(18+i%6*1.8,h,15.0),"#485368" if i%3 else "#65627a",true)
+			crag.rotation.y=i*1.4
+			if i%3==1:
+				var c:=art.group(p,at+Vector3.UP*(h*0.42-2.8))
+				for j in 4:
+					art.cyl(c,Vector3(j*1.5,1.6,0),0.31,0.23,3.2,MARBLE,8)
+				art.box(c,Vector3(2.25,3.35,0),Vector3(6,0.42,1.0),MARBLE)
 	var rng:=RandomNumberGenerator.new();rng.seed=89014
 	for i in 100:
 		var a:=rng.randf()*TAU;var height:=rng.randf_range(0.13,1.18)
@@ -109,7 +117,14 @@ func terrace(p:Node3D,at:Vector3,dir:Vector2,index:int,col:String)->Node3D:
 				art.cyl(root,Vector3(10.25,5.45,z),0.67,0.48,2.8,COPPER,10)
 				var door:=art.ball(root,Vector3(7.73,2.42,z),Vector3(0.23,1.4,1.2),"#f4a46e",true)
 				door.material_override=emission("#f6a568",2.0)
-				flame(root,Vector3(9.5,6.95,z),col)
+				var rim:=Vector3(10.25,6.85,z)
+				art.ring(root,rim,.48,.072,"#705746")
+				var fire:=art.group(root,rim)
+				glow(fire,Vector3.UP*.32,Vector3(.64,.86,.64),"#ffa25e",1.45)
+				flames.append(fire)
+				for side in [-1.,1.]:
+					art.beam(root,rim+Vector3(0,0,side*.44),rim+Vector3(0,.86,side*.35),.045,"#605448")
+				art.cyl(root,rim+Vector3.UP*.91,.54,.31,.16,"#745848",10)
 	return root
 
 func NightColor(id:int)->String:return "#b3b1a1" if id<4 else "#4e5769"
@@ -131,7 +146,8 @@ func ghost(p:Node3D,id:int,col:String)->Node3D:
 		art.beam(g,lower,upper,.019,NightColor(id))
 	for flank in [-1,1]:
 		var arm:=art.ball(g,Vector3(.16,1.06,flank*.32),Vector3(.30,.41,.20),col,true);arm.rotation.z=.42
-		art.ball(g,Vector3(.29,.96,flank*.33),Vector3(.18,.17,.14),"#e3c5a2",true)
+		var hand:=art.ball(g,Vector3(.29,.96,flank*.33),Vector3(.18,.17,.14),"#e3c5a2",true)
+		if id==4:rower_sleeves.append(arm);rower_hands.append(hand)
 	if id==4:
 		var badge:=art.ring(g,Vector3(-.29,1.0,0),.155,.029,GILT);badge.rotation.z=PI/2
 		for j in 4:art.ball(g,Vector3(-.33,.78+j*.062,(j-1.5)*.07),Vector3(.065,.11,.14),GILT,true)
@@ -142,6 +158,23 @@ func ghost(p:Node3D,id:int,col:String)->Node3D:
 	else:
 		art.box(g,Vector3(0.19,1.72,0),Vector3(0.68,0.18,0.62),GILT)
 	return g
+
+var hanging_lamp:Node3D
+var lamp_glass:=ShaderMaterial.new()
+var swing_angle:=0.
+var swing_rate:=0.
+var old_boat_speed:=0.
+
+func update_boat_lamp(dt:float,speed:float,turn:float,clock:float)->void:
+	if not is_instance_valid(hanging_lamp) or dt<=0.:return
+	var acceleration:=clampf((speed-old_boat_speed)/dt,-8.,5.)
+	old_boat_speed=speed
+	var stride:=minf(dt,1./20.)
+	swing_rate+=(-12.*swing_angle-3.1*swing_rate+.18*acceleration)*stride
+	swing_angle+=swing_rate*stride
+	hanging_lamp.rotation.z=swing_angle
+	hanging_lamp.rotation.x=lerpf(hanging_lamp.rotation.x,.042*turn*speed,1.-exp(-4.*stride))
+	lamp_glass.set_shader_parameter("flame",clock)
 
 func ferry(p:Node3D)->Node3D:
 	var n:=art.group(p)
@@ -162,9 +195,20 @@ func ferry(p:Node3D)->Node3D:
 		oars.append(o)
 	for x in [0.02,1.43]:art.box(n,Vector3(x,0.60,0),Vector3(0.50,0.28,2.0),COPPER)
 	var ferryman:=ghost(n,4,"#778799");ferryman.position=Vector3(-2.08,0.40,0);ferryman.scale=Vector3.ONE*1.14
+	rower=ferryman
 	art.beam(n,Vector3(-2.64,0.42,-0.5),Vector3(-1.86,3.22,0.39),0.075,GILT)
 	art.beam(n,Vector3(2.46,0.46,-0.71),Vector3(2.46,2.62,-0.71),0.075,COPPER)
 	art.beam(n,Vector3(2.46,2.63,-0.71),Vector3(2.89,2.63,-0.71),0.056,COPPER)
-	lantern=glow(n,Vector3(2.9,2.15,-0.71),Vector3(0.39,0.57,0.39),"#ffd28a",2.2)
+	hanging_lamp=art.group(n,Vector3(2.89,2.63,-.71))
+	var loop:=art.ring(hanging_lamp,Vector3.DOWN*.105,.10,.025,"#b39660")
+	loop.rotation.z=PI*.5
+	lantern=art.ball(hanging_lamp,Vector3.DOWN*.44,Vector3(.42,.52,.42),"#e9ab5d",true)
+	lamp_glass.shader=preload("res://ferry_lantern_glass.gdshader")
+	lantern.material_override=lamp_glass
+	art.cyl(hanging_lamp,Vector3.DOWN*.21,.25,.13,.11,"#826b4b",10)
+	art.cyl(hanging_lamp,Vector3.DOWN*.66,.17,.22,.08,"#745d43",10)
+	for i in 4:
+		var direction:=Vector3(cos(i*PI*.5),0,sin(i*PI*.5))
+		art.beam(hanging_lamp,direction*.18+Vector3.DOWN*.24,direction*.18+Vector3.DOWN*.63,.018,"#755b3c")
 	lamp(n,Vector3(1.48,2.15,-0.35),"#ffbf83",4.7,8.5)
 	return n

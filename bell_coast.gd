@@ -15,6 +15,7 @@ var herm_voice:=AudioStreamPlayer3D.new()
 var herm_wave:=-999.
 var grass_wave:=ShaderMaterial.new()
 var fork_cloths:Array[MeshInstance3D]=[]
+var quay_canvas:=ShaderMaterial.new()
 var echo_pennants:Array[Node3D]=[]
 var pennant_stations:Array[float]=[]
 var foundry_lantern:Node3D
@@ -170,7 +171,21 @@ func harbor()->void:
 			a.ring(docks,Vector3(x,.85,16.6),.195,.029,"#bba27b")
 	for k in 4:
 		craft.barrel(docks,Vector3(-5.-k%2*1.3,0.,11.+k/2),.78);a.crate(docks,Vector3(4.+k*.88,.18,12.),.83)
-	craft.cloth(docks,Vector3(-5,3.3,4.2),4.2,"#b56645")
+	# Keep the flexible canopy out of the static dock batch.
+	var canvas:=MeshInstance3D.new()
+	var cloth:=PlaneMesh.new()
+	cloth.size=Vector2(4.20,2.12)
+	cloth.subdivide_width=26
+	cloth.subdivide_depth=13
+	canvas.mesh=cloth
+	quay_canvas.shader=preload("res://port_suncloth.gdshader")
+	canvas.material_override=quay_canvas
+	port.add_child(canvas)
+	canvas.position=Vector3(-5,3.3,4.2)
+	canvas.custom_aabb=AABB(Vector3(-2.19,-1.1,-.12),Vector3(4.38,1.6,2.2))
+	canvas.visibility_range_end=120.
+	for side in [-1.,1.]:
+		a.beam(docks,Vector3(-5.+side*2.,1.45,4.40),Vector3(-5.+side*2.,2.88,5.99),.045,"#776852")
 	for side in [-1,1]:a.beam(docks,Vector3(-5+side*2,0,4.4),Vector3(-5+side*2,3.35,4.4),.077,"#866c4e")
 	batch(docks,235.)
 	daughter=a.courier(port,true);daughter.position=Vector3(-4,0,10.4);daughter.rotation.y=-PI*.6

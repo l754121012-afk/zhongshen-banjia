@@ -1,0 +1,50 @@
+{
+  "checks": {
+    "water": {
+      "observation": "暂离并重启后，水头与弯道继续存在，船位恢复。",
+      "outcome": "pass",
+      "proof": {
+        "build": "d8539e997999ddd335ac262d56b06d5bf217c39ce5b72f0ec7a070b83e85b492",
+        "files": {
+          "续玩.txt": "5c1881422ba3e8fa712004cb985a0140275c10134d122ca477ff8e6f1b5cb0e1"
+        }
+      }
+    },
+    "picture": {
+      "observation": "相同出发点的两条14秒驾驶实录可见不同落点，车、水、船同场。",
+      "outcome": "pass",
+      "proof": {
+        "build": "d8539e997999ddd335ac262d56b06d5bf217c39ce5b72f0ec7a070b83e85b492",
+        "files": {
+          "同刻.jpg": "b68629c02d53bece8176d5b840f23ec8c8e5a911ac63476042a897a00525041e",
+          "泉神搬家-直行.mp4": "3cc4efe969238675f46a281eb044984db408513d190770f0a45495c82b4f3e19",
+          "泉神搬家-绕路捞船.mp4": "0c59b0e82c7a00c954a914d9ff49d7192452c57941aaa7c9420158136f503e06"
+        }
+      }
+    },
+    "route": {
+      "observation": "正常接单、直接驶过、主动绕路、错过折返和安装均可完成。",
+      "outcome": "pass",
+      "proof": {
+        "build": "d8539e997999ddd335ac262d56b06d5bf217c39ce5b72f0ec7a070b83e85b492",
+        "files": {
+          "loading.txt": "687149e5899f6c66cfbb9823ae5b148c8321fcc980e630afc564d68f29537ce8",
+          "straight.txt": "d6bfb76142db18d66dd5cc298eea4dcb61a51214f69d541d40cc3269a22cd8b1",
+          "detour.txt": "938b843e8a39b8a5d1bf5e6f97d1601732c20ea1a5924605de178b2bf5c6b8ce",
+          "recover.txt": "ef8c1780383e3f3adfb5ca48c7fa55fd147c79b61701aceada7ef1a642bab61c"
+        }
+      }
+    },
+    "skiff": {
+      "observation": "搁浅时船身倾斜，水抵船舷后扶正、收桨并随弯。",
+      "outcome": "pass",
+      "proof": {
+        "build": "d8539e997999ddd335ac262d56b06d5bf217c39ce5b72f0ec7a070b83e85b492",
+        "files": {
+          "船体转弯.txt": "2b3e263757d18b5c40185e10c9a0de9967062ed2fe94adc3e90933a60d335175",
+          "泉神搬家-绕路捞船.mp4": "0c59b0e82c7a00c954a914d9ff49d7192452c57941aaa7c9420158136f503e06"
+        }
+      }
+    }
+  }
+}

@@ -78,10 +78,11 @@ func ring(p: Node3D, pos: Vector3, radius: float, tube: float, col: String) -> M
 	mesh.ring_segments = 6
 	return shape(p, mesh, pos, col)
 
-func tile_roof(p: Node3D, center: Vector3, width: float, depth: float) -> void:
+func tile_roof(p: Node3D, center: Vector3, width: float, depth: float, finish: Material = null) -> void:
 	for direction in [-1,1]:
 		var roof := box(p, center+Vector3(0,0,direction*depth*0.25),Vector3(width,0.15,depth*0.54),RED)
 		roof.rotation.x = direction*0.31
+		if finish: roof.material_override = finish
 		var count := ceili(width/0.55)
 		for i in count:
 			var x := -width*0.5+(i+0.5)*width/count
@@ -182,12 +183,45 @@ func trolley(p: Node3D) -> Node3D:
 
 func truck(p: Node3D) -> Node3D:
 	var n:=hero(p,"westwind")
+	for shade in ["C99967","B98151","D0A272"]:
+		var board:=n.get_node("body_"+shade) as MeshInstance3D
+		var timber:=ShaderMaterial.new()
+		timber.shader=preload("res://westwind_deck.gdshader")
+		timber.set_shader_parameter("wood",Color("#"+shade))
+		timber.set_shader_parameter("part_to_truck",board.transform)
+		board.material_override=timber
+	for shade in ["267875","469995","BC5849","CD7460"]:
+		var panel_part:=n.get_node("body_"+shade) as MeshInstance3D
+		var enamel:=ShaderMaterial.new()
+		enamel.shader=preload("res://westwind_enamel.gdshader")
+		enamel.set_shader_parameter("pigment",Color("#"+shade))
+		enamel.set_shader_parameter("part_to_truck",panel_part.transform)
+		panel_part.material_override=enamel
+	var pane:=StandardMaterial3D.new()
+	pane.albedo_color=Color(.37,.60,.63,.26)
+	pane.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	pane.roughness=.17
+	pane.metallic_specular=.72
+	for shade in ["84ADB1","68939A","8DB6B7"]:
+		var window:=n.get_node("body_"+shade) as MeshInstance3D
+		window.material_override=pane
+	var mark:=MeshInstance3D.new()
+	var panel:=QuadMesh.new()
+	panel.size=Vector2(.89,.35)
+	mark.mesh=panel
+	var paint:=ShaderMaterial.new()
+	paint.shader=preload("res://westwind_livery.gdshader")
+	mark.material_override=paint
+	mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(mark)
+	mark.position=Vector3(1.215,1.777,0)
+	mark.rotation.y=-PI*.5
 	# A gilt delivery seal and featherwork read from the chase camera.
-	var badge:=cyl(n,Vector3(-3.08,1.10,0),0.23,0.23,0.07,GOLD)
+	var badge:=cyl(n,Vector3(-3.102,.88,0),0.168,0.168,0.056,GOLD)
 	badge.rotation.z=PI/2
 	for side in [-1,1]:
 		for j in 3:
-			var feather:=ball(n,Vector3(-3.13,1.12+0.065*j,side*(0.24+j*0.11)),Vector3(0.07,0.11,0.28),CREAM,true)
+			var feather:=ball(n,Vector3(-3.122,.88+0.045*j,side*(0.19+j*0.085)),Vector3(0.042,0.081,0.21),CREAM,true)
 			feather.rotation.x=side*0.32
 	var chauffeur:=courier(n)
 	chauffeur.name="Driver"

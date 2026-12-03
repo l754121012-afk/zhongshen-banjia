@@ -1,0 +1,22 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+MARK initial 1
+PASS breakfast entry loaded
+PASS road waypoint (18.0, -5.0) actual (19.31606, -5.447567)
+PASS road waypoint (13.0, -0.3) actual (13.81345, -1.15533)
+MARK mid 367
+PASS road waypoint (10.0, 3.0) actual (10.88195, 2.053699)
+PASS road waypoint (7.0, 5.0) actual (8.020524, 4.309319)
+PASS road waypoint (5.0, 7.0) actual (6.000204, 6.059403)
+MARK breakfast 777
+BREAKFAST UI E 停车交付客舍早餐 / true pose (5.240041, 6.811083)
+PASS breakfast only pays once on repeated E
+MARK served 971
+MARK bread-in-bowl 1186
+MARK bowl-table 1646
+PASS bowl with the meal remains on the breakfast table
+MARK return-control 1834
+AFTER UI 客舍早餐已签收　+6 枚 wallet 14
+FRAME_MS n 1831 p50 8.42 p95 9.111 p99 9.422 max 42.637 over33 6
+FINAL ERRORS 0

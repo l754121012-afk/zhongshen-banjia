@@ -1,0 +1,2 @@
+road_point=Vector2(123.25024, -9.685953)
+rescued=true

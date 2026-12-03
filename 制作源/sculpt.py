@@ -111,7 +111,27 @@ box('driver bench',(1.63,1.64,0),(.47,.16,1.64),'875F4A',.06)
 for z in [-.42,.36]:
     cylinder('mirror stalk',(2.29,1.91,z*2.4),(2.30,2.07,z*3),.029,brass)
     box('wing mirror',(2.30,2.10,z*3),(.18,.20,.07),teal,.04)
-box('rear cab',(1.29,1.98,0),(.14,.86,2.04),teal)
+# The back light is a real opening. Keep the pressed panel below it solid.
+box('back panel',(1.29,1.77,0),(.14,.48,2.04),teal,.055)
+box('window header',(1.29,2.36,0),(.14,.105,2.04),teal,.045)
+for side in [-1,1]:
+    box('window cheek',(1.29,2.158,side*.867),(.14,.36,.306),teal,.043)
+    box('gasket jamb',(1.284,2.153,side*.722),(.092,.316,.044),dark,.021)
+for height in [2.006,2.308]:
+    box('gasket rail',(1.284,height,0),(.092,.045,1.47),dark,.021)
+box('rear glass',(1.303,2.157,0),(.018,.278,1.414),'84ADB1',.007)
+box('window mullion',(1.27,2.151,-.07),(.064,.32,.037),dark,.015)
+box('cab waist piping',(1.210,1.963,0),(.03,.036,1.98),'CFB58C',.012)
+for side in [-1,1]:
+    for level in range(3):
+        box('stamped vent',(1.208,1.646+.069*level,side*.696),(.046,.034,.264),light,.013)
+    box('bed corner strap',(-3.060,.878,side*.994),(.055,.267,.122),brass,.023)
+    cylinder('tail rope eye',(-2.98,1.095,side*.914),(-2.98,1.139,side*.914),.050,dark)
+for longitudinal in [-2.48,-.51,1.00]:
+    for side in [-1,1]:
+        box('anchor socket',(longitudinal,1.05,side*1.164),(.18,.04,.10),dark,.014)
+for rib in range(-2,3):
+    box('pressed roof rib',(1.86,2.657,rib*.35),(1.24,.038,.069),'CD7460',.016)
 for z in [-.98,.98]:
     for x in [1.36,2.42]:
         pipe('cab pillar',[(x,1.60,z),(x,2.13,z*.96),(x-.05,2.38,z*.88)],.071,cream)

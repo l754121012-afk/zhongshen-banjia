@@ -40,6 +40,9 @@ var truck:Node3D
 var shipman:Node3D
 var goal_marker:Node3D
 var weight_marker:Node3D
+var pressure_marker:Node3D
+var helm_label:Label3D
+var show_controls:=false
 var dive:Node3D
 var rescue_fee:=0
 var lamp_unlocked:=false
@@ -222,7 +225,7 @@ func build_cargo()->void:
 	ballast=design.ballast(weight_cart)
 	jewel.position.y=0.31
 	ballast.position.y=0.27
-	design.socket(depot,cell_world(PLATE),DockArt.BRASS)
+	pressure_marker=design.socket(depot,cell_world(PLATE),DockArt.BRASS)
 	goal_marker=design.socket(depot,cell_world(DOCK),DockArt.SIGNAL)
 	weight_marker=design.socket(depot,cell_world(SPARE),DockArt.BRASS)
 	var bollard:=art.cyl(depot,cell_world(HELM)+Vector3.UP*0.35,0.38,0.28,0.7,DockArt.BLUE)
@@ -338,10 +341,10 @@ func build_interface()->void:
 	receipt.position=Vector2(345,157)
 	receipt.custom_minimum_size.x=590
 	receipt.hide()
-	text_world(depot,cell_world(PLATE)+Vector3.UP*0.75,"配重压盘",Color("#ffd487"))
-	text_world(depot,cell_world(DOCK)+Vector3.UP*1.5,"镜芯装船",Color("#99eed4"))
-	text_world(depot,cell_world(SPARE)+Vector3.UP*0.82,"压舱位",Color("#ffd487"))
-	text_world(depot,cell_world(HELM)+Vector3.UP*1.35,"系缆柱",Color("#fff0c2"))
+	text_world(pressure_marker,Vector3.UP*0.75,"配重压盘",Color("#ffd487"))
+	text_world(goal_marker,Vector3.UP*1.5,"镜芯装船",Color("#99eed4"))
+	text_world(weight_marker,Vector3.UP*0.82,"压舱位",Color("#ffd487"))
+	helm_label=text_world(depot,cell_world(HELM)+Vector3.UP*1.35,"系缆柱",Color("#fff0c2"))
 	text_world(coast,Vector3(65,6.6,0),"旧引水渠",Color("#ffebbc"),0.015)
 	text_world(coast,Vector3(143,6.0,-3),"潮汐升船闸",Color("#ffebbc"),0.015)
 	text_world(coast,Vector3(185,6.0,-3),"北岬泊位",Color("#ffebbc"),0.014)
@@ -377,7 +380,7 @@ func reset_depot()->void:
 	design.lock_front.position.y=0;design.lock_back.position.y=-6.3
 	design.tide_water.position.y=-0.70
 	sound.set_scene("yard")
-	if not blue_focus:message("守塔人还等着这块镜芯。先让镜车过栏。",3.8)
+	show_controls=false
 
 func attach_item(item:Node3D,p:Node3D,pos:Vector3)->void:
 	if item.get_parent()!=p: item.reparent(p,false)
@@ -392,8 +395,10 @@ func sync_carts(snap:bool)->void:
 	weight_cart.visible=not spare_loaded
 	attach_item(jewel,truck if lens_loaded else lens_cart,Vector3(-1,1.11,0.16) if lens_loaded else Vector3.UP*0.3)
 	attach_item(ballast,truck if spare_loaded else weight_cart,Vector3(-2.23,1.10,-0.13) if spare_loaded else Vector3.UP*0.30)
-	goal_marker.visible=not lens_loaded
-	weight_marker.visible=not spare_loaded
+	pressure_marker.visible=not lens_loaded
+	goal_marker.visible=not lens_loaded and (weight_cell==PLATE or gate_latched)
+	weight_marker.visible=lens_loaded and not spare_loaded
+	helm_label.visible=lens_loaded
 
 func message(words:String,seconds:=1.7)->void:
 	notice=words
@@ -482,6 +487,9 @@ func _unhandled_key_input(event:InputEvent)->void:
 		if event.keycode in [KEY_E,KEY_ESCAPE]:harbour_charter.hide()
 		get_viewport().set_input_as_handled();return
 	match event.keycode:
+		KEY_F1:
+			show_controls=not show_controls
+			update_ui();get_viewport().set_input_as_handled()
 		KEY_ESCAPE:
 			left_dock.emit(total if stage=="signed" else 0)
 			get_viewport().set_input_as_handled()
@@ -894,11 +902,11 @@ func update_ui()->void:
 	wear.update(jewel,"lens",condition)
 	var objective:=""
 	var prompt:=""
-	var where:="镜芯出库"
+	var where:="给北岬灯塔运镜片"
 	var guide:="WASD 推货走位　 Z 撤回一步　 E 解缆　 Esc 返回公路"
 	if stage=="depot":
 		if not lens_loaded:
-			objective="镜车出不了栏。把铁配重推上金盘，给镜车让条路。" if weight_cell!=PLATE else "通道已开 · 把镜车推到青色吊运盘"
+			objective="先把铁配重推上旁边的金盘，压下隔栏。" if weight_cell!=PLATE else "通道已开 · 把镜车推到青色吊运盘"
 		else:
 			objective="镜芯已装船 · 加装压舱铁，或前往系缆柱出发"
 			if player_cell.distance_to(HELM)<1.45: prompt="E 解缆启航"
@@ -922,13 +930,13 @@ func update_ui()->void:
 		where="北岬海峡 · 摆渡"
 		guide="W 加速　 S 刹船 / 倒航　 A D 掌舵　 空格 升帆 / 收桅　 E 系缆或打捞　 R 重航　 Esc 返回"
 		if stage in ["upper","disembark"]:
-			objective="上层引水渠 → 灯塔泊位　%d 米"%roundi(sail_pos.distance_to(BERTH))
+			objective="运送灯塔镜片"
 			if sail_pos.distance_to(BERTH)<5.3: prompt="E 靠泊上岸" if absf(speed)<2 else "慢航靠泊"
 		elif not passed_arch:
 			objective="旧引水渠 · 收桅走中孔，或从两端外海绕行"
 			if sail_pos.x>49 and absf(sail_pos.y)<12 and sail_up: prompt="低桥在前 · 空格收桅"
 		else:
-			objective="沿青色航标驶入升船闸　%d 米"%roundi(sail_pos.distance_to(LOCK))
+			objective="运送灯塔镜片"
 		for i in 2:
 			if not retrieved[i] and sail_pos.distance_to(parcel_points[i])<5.2: prompt=("E 乘钟下潜　潮印 +28" if i==0 else "E 捞回失物　+12") if absf(speed)<3 else "减速可打捞"
 		if stage=="sea" and sail_pos.distance_to(LOCK)<7.1: prompt="E 系缆入闸" if absf(speed)<2 else "减速入闸"
@@ -952,7 +960,15 @@ func update_ui()->void:
 		if keeper.distance_to(MIRRORS[0])<2.25 or keeper.distance_to(MIRRORS[1])<2.25: prompt="E 顺转　Q 逆转"
 		if light_on: prompt="灯塔已点亮"
 	title.text="潮汐船坞　/　"+where
-	subtitle.text=objective;controls.text=guide
+	subtitle.text=objective
+	var brief:=""
+	match stage:
+		"depot":
+			brief="WASD 走动" if blue_focus or lens_loaded else "WASD 走动，顶住货车就能推"
+			if not history.is_empty():brief+="　 Z 撤一步"
+		"sea","upper":brief="W S 控船速　 A D 掌舵　 空格 升帆 / 收桅"
+		"hill":brief="W S 控车速　 A D 转向　 空格 刹车"
+	controls.text=guide if brief.is_empty() else ((guide+"　 F1 收起") if show_controls else (brief+"　 F1 更多操作"))
 	cargo_label.text="镜芯　%d%%"%floori(condition)
 	if stage=="hill": cargo_label.text+="\n%d 千米/时"%roundi(absf(hill.speed)*3.6)
 	if stage in ["sea","upper"]: cargo_label.text+="\n%s　%.1f 米/秒"%["张帆" if sail_up else "收桅",absf(speed)]
@@ -966,7 +982,7 @@ func update_ui()->void:
 		nearby.follow(cam,jewel.global_position+Vector3.UP*1.00,"镜芯",condition,status,panic)
 		if stage in ["sea","upper"]:cargo_label.text="%s　%.1f 米/秒"%["张帆" if sail_up else "收桅",absf(speed)]
 		if stage=="hill":cargo_label.text="%d 千米/时"%roundi(absf(hill.speed)*3.6)
-	cargo_label.visible=not (stage=="depot" and blue_focus and not lens_loaded) and stage not in ["lock","chamber","lighting","signed","hoist"]
+	cargo_label.visible=not (stage=="depot" and not lens_loaded) and stage not in ["lock","chamber","lighting","signed","hoist"]
 	action.text=notice if notice_left>0 else prompt
 	action.visible=not action.text.is_empty() and not receipt.visible
 	action.reset_size()

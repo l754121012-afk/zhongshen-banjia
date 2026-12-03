@@ -92,6 +92,7 @@ var cart_hits:=0
 var safely_passed:=false
 var voluntary_low:=false
 var talk_step:=0
+var offer_details:=false
 var notify_text:=""
 var notify_time:=0.0
 var signed_level:=0
@@ -293,6 +294,9 @@ func _unhandled_key_input(e:InputEvent)->void:
 		if e.keycode in [KEY_M,KEY_ESCAPE]:chart.hide()
 		get_viewport().set_input_as_handled();return
 	match e.keycode:
+		KEY_F1:
+			if stage=="offer":
+				offer_details=not offer_details;update_ui();get_viewport().set_input_as_handled()
 		KEY_M:
 			if stage in ["offer","load","drive"]:chart.open(self);audio.play_cue("page")
 		KEY_E:do_use()
@@ -343,6 +347,7 @@ func hurt(amount:float,reason:String)->void:
 func retry_from_bank()->void:
 	health=100;charge=24;speed=0;vy=0;airborne=false;pos=Terrain.BANK;heading=0;altitude=land.ground(pos);view_heading=0
 	blessing=charter_branch;branch_spent=false;branch_mesh.visible=charter_branch;chime_taken=false;cab_bell.visible=bell_returned;sail_crossed=false;collector_x=[3.,54.];released=0;lost_valley=false;bridge_cleared=false;crossing=false;stone_lane=false;cart_hits=0;safely_passed=false;cargo_shift=0;brace_distance=0;rail_contact=false;drive_time=0;cooldown=0
+	rope_grip=Catch.new();correction=0.
 	catch_window=0.;slide_side=0.;land.miller.hide();passenger.show()
 	if freight.get_parent()!=truck:freight.reparent(truck,false)
 	freight.position=Vector3(-.94,1.10,0);freight.rotation=Vector3.ZERO;statement.hide();enter("drive");audio.set_scene("road");tell("风坊已换上备用风囊");posed=false
@@ -441,7 +446,7 @@ func update_truck(dt:float,turn:float)->void:
 	truck.position=Vector3(pos.x,altitude+.075+vibration,pos.y);truck.rotation=Vector3(roll,heading,pitch)
 	for w in wheels:w.rotate_z(-speed*dt*1.8)
 	if freight.get_parent()==truck:freight.position=Vector3(-.94,1.10,cargo_shift);freight.rotation.x=-cargo_shift*.22
-	shoe_buckle.visible=stage=="drive" and (catch_window>0 or correction>0);shoe_buckle.position=Vector3(-.96,1.83,cargo_shift+signf(cargo_shift)*.55)
+	shoe_buckle.visible=stage=="drive" and (rope_grip.available(cargo_shift/.68,speed,catch_window,correction) or correction>0);shoe_buckle.position=Vector3(-.96,1.83,cargo_shift+signf(cargo_shift)*.55)
 func begin_visit()->void:
 	statement.hide();ticket.hide();land.miller.show()
 	if visitor==null:visitor=art.courier(self)
@@ -610,10 +615,13 @@ func update_ui()->void:
 		"visit":head="西风过境　/　磨坊回访";intent="米拉在转轮旁，伊娅在面包房蓝窗前";keys="WASD 散步　 E 交谈　 Tab 回到风坊　 Esc 返港" if visit_archive else "WASD 散步　 E 交谈　 Tab 查看收据　 Esc 返港"
 		"broken":intent="风囊已失去密封";keys="R 重新配送　 Esc 返港"
 	title.text=head;objective.text=intent;guide.text=keys+("　 M 运单地图" if stage in ["drive","offer"] else "")
+	if stage=="offer":
+		guide.text="Q 问米拉　 F1 行前准备" if not offer_details else "B 租导风罩 12 枚　 M 运单地图　 Esc 返港　 F1 收起"
+		if prior_level>0:guide.text+="　 Tab 回访磨坊"
 	objective.visible=stage!="signed";guide.visible=stage!="signed"
 	seal.text="可用运费　%d 枚"%wallet if stage=="offer" else ("导风罩已租" if rented else "")
 	if stage=="offer" and charter_branch:seal.text+="　·　商号赠丰收枝"
-	seal.visible=not seal.text.is_empty()
+	seal.visible=not seal.text.is_empty() and (stage!="offer" or offer_details or rented)
 	bag_tag.visible=stage in ["load","drive","crane"]
 	if bag_tag.visible:
 		bag_tag.text="余风 %d"%wind_units()+("　采风 ↑" if stage=="drive" and current_gain>2 else ("　可开炉" if charge>=80 and stage=="drive" else ""))

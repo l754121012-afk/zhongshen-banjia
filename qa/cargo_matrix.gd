@@ -18,6 +18,8 @@ func run()->void:
 	bay.track_slip(6.,4.2,1./60.)
 	check(bay.catch_left>0. and bay.load_state().contains("左键"),"wine predicts a real rail strike")
 	click();check(bay.catch_left==0. and bay.brace_time>0. and bay.brace_travel==.32,"wine click starts finite pull")
+	bay.retry_delivery()
+	check(bay.rope_grip.travel_left==0. and bay.brace_time==0.,"fresh wine load restores the strap")
 	bay.stage="pickup";bay.queue_free();await process_frame
 	var world:=Node3D.new();root.add_child(world)
 	var art=load("res://workshop.gd").new()
@@ -34,6 +36,8 @@ func run()->void:
 	hill.speed=0.;hill.lateral=.65
 	for i in 90:hill.tick(1./60.,0.,0.)
 	hill.brace();check(hill.catch_left<=0. and hill.brace_left<=0. and is_equal_approx(hill.lateral,.65),"parking gives no extra lens pull")
+	hill.reset_drive(false)
+	check(hill.rope_grip.travel_left==0. and hill.brace_left==0.,"retrying the mirror hill restores the strap")
 	world.queue_free();await process_frame;await create_timer(.3).timeout
 	print("CARGO MATRIX ERRORS ",errors);quit(errors)
 

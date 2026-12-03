@@ -6,6 +6,8 @@ var body:Node3D
 var eyelids:Array[Node3D]=[]
 var eyes:Array[Node3D]=[]
 var wake:=0.0
+var carrier:Node3D
+var lashings:Array[Node3D]=[]
 
 func _ready()->void:
 	body=art.group(self)
@@ -18,7 +20,7 @@ func _ready()->void:
 				surf.add_vertex(Vector3(v.x*cos(az),v.y,v.x*sin(az)))
 	surf.generate_normals()
 	var hull:=MeshInstance3D.new();body.add_child(hull);hull.mesh=surf.commit()
-	var bronze:=StandardMaterial3D.new();bronze.albedo_color=Color("#799384");bronze.metallic=.45;bronze.roughness=.36;bronze.cull_mode=BaseMaterial3D.CULL_DISABLED;hull.material_override=bronze
+	hull.material_override=cast_surface()
 	for v:Vector2 in [Vector2(.755,.13),Vector2(.586,.38),Vector2(.453,.85),Vector2(.425,1.)]:
 		art.ring(body,Vector3.UP*v.y,v.x,.023,"#d7ad66")
 	for j in 12:
@@ -49,7 +51,48 @@ func face_panel(az:float)->void:
 			leaf.rotation.z=side*(.68-j*.10)
 
 func answer(amount:float,dt:float)->void:
+	update_lashings()
 	wake=lerpf(wake,clampf(amount,0.,1.),1.-exp(-dt*11.))
 	for j in eyes.size():
 		eyes[j].visible=wake>.055;eyes[j].scale.y=.035*maxf(.07,wake)
 		eyelids[j].position.y=.043+.024*wake
+
+# The wave crests are cast into the lower waist. Their exposed edges polish
+# warm, while salt-green patina stays in the low bronze between them.
+func cast_surface()->ShaderMaterial:
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://bell_tide_bronze.gdshader")
+	return material
+
+func update_lashings()->void:
+	if not is_instance_valid(carrier) or get_parent()!=carrier:
+		for strap in lashings:strap.hide()
+		return
+	if lashings.is_empty():
+		for side in [-1.,1.]:
+			var strap:=art.group(self)
+			lashings.append(strap)
+			for section in 2:
+				var span:=art.group(strap)
+				art.box(span,Vector3.ZERO,Vector3(.105,1.,.024),"#914b37")
+				for edge in [-1.,1.]:
+					art.box(span,Vector3(.039*edge,0,0),Vector3(.013,1.,.028),"#ddbd83")
+			var hook:=art.ring(strap,Vector3.ZERO,.091,.026,"#c29c5f")
+			hook.rotation.z=PI*.5
+	for i in lashings.size():
+		var side:=float(2*i-1)
+		var strap:=lashings[i]
+		strap.show()
+		var top:=Vector3(0,1.44,.51*side)
+		var foot:=to_local(carrier.to_global(Vector3(-1.84,1.32,1.01*side)))
+		var slack:=clampf(1.63-top.distance_to(foot),0.,.43)
+		var fold:=top.lerp(foot,.56)+Vector3(0,-slack*.70,side*slack*.22)
+		place_web(strap.get_child(0),top,fold)
+		place_web(strap.get_child(1),fold,foot)
+		strap.get_child(2).position=foot
+
+func place_web(span:Node3D,start:Vector3,finish:Vector3)->void:
+	var direction:=finish-start
+	var normal:=Vector3.BACK.cross(direction).normalized()
+	var lateral:=direction.normalized().cross(normal)
+	span.transform=Transform3D(Basis(lateral,direction,normal),start.lerp(finish,.5))

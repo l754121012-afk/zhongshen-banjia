@@ -31,16 +31,22 @@ var slider:Node3D
 var shadow:MeshInstance3D
 var gentle:=false
 const CORE:=0.42
+const GRAVITY:=9.8
 var impact:=0.0
 var alignment:=0.0
 var hint:="吊索起货"
 
 var raised_pad:=false
 
+
 func begin(game,destination:Vector2,pad_elevation:float=-INF)->void:
+	game.freight.reparent(game,true)
+	build_station(game,game.freight.global_position,destination,pad_elevation)
+	update_geometry(start)
+
+func build_station(game,loading_point:Vector3,destination:Vector2,pad_elevation:float=-INF)->void:
 	bay=game
-	bay.freight.reparent(bay,true)
-	start=bay.freight.global_position
+	start=loading_point
 	pad=bay.land.surface(destination)+Vector3.UP*0.16
 	raised_pad=is_finite(pad_elevation)
 	if raised_pad:pad.y=pad_elevation
@@ -69,7 +75,9 @@ func begin(game,destination:Vector2,pad_elevation:float=-INF)->void:
 	art.box(streamer,Vector3(0.51,0,0),Vector3(1.02,0.16,0.06),Art.RED)
 	schedule_gust()
 	shadow=art.cyl(self,pad,0.36,0.36,0.035,Art.TEAL)
-	update_geometry(start)
+
+func surface_height(_point:Vector3,original:float)->float:
+	return original
 
 func update_geometry(p:Vector3)->void:
 	bay.freight.global_position=p
@@ -78,7 +86,15 @@ func update_geometry(p:Vector3)->void:
 	rope.position=(hook+slider.position)*0.5
 	rope.scale.y=hook.distance_to(slider.position)
 	rope.quaternion=Quaternion(Vector3.UP,(slider.position-hook).normalized())
-	shadow.position=Vector3(p.x,pad.y+0.05,p.z)
+	shadow.position=Vector3(p.x,surface_height(p,pad.y)+0.05,p.z)
+
+func landing_floor(point:Vector3)->float:
+	if raised_pad and Vector2(point.x-pad.x,point.z-pad.z).length()<=1.22:
+		return pad.y
+	return surface_height(point,bay.land.ground(Vector2(point.x,point.z))+.16)
+
+func set_cushion_contact(u:float)->void:
+	cushion.scale=Vector3(1+0.16*sin(PI*u),1-0.54*sin(PI*u),1+0.16*sin(PI*u))
 
 func schedule_gust()->void:
 	gust_wait=rng.randf_range(1.4,3.1)
@@ -93,6 +109,9 @@ func release()->void:
 	bay.audio.play_cue("snap")
 	hint="已脱钩"
 
+func play_contact()->void:
+	bay.audio.play_cue("load" if gentle else "bonk")
+
 func tick(dt:float,steer:float)->bool:
 	time+=dt
 	if phase=="lift":
@@ -100,11 +119,9 @@ func tick(dt:float,steer:float)->bool:
 		if time>=0.72: phase="carry"
 		return false
 	if phase=="fall":
-		fall_velocity.y-=9.8*dt
+		fall_velocity.y-=GRAVITY*dt
 		var p:Vector3=bay.freight.global_position+fall_velocity*dt
-		var floor_y:float=bay.land.ground(Vector2(p.x,p.z))+0.16
-		if raised_pad and Vector2(p.x-pad.x,p.z-pad.z).length()<=1.22:
-			floor_y=pad.y
+		var floor_y:=landing_floor(p)
 		if p.y<=floor_y:
 			p.y=floor_y
 			update_geometry(p)
@@ -118,14 +135,14 @@ func tick(dt:float,steer:float)->bool:
 				var dust:=art.ball(self,p+Vector3.UP*0.07,Vector3.ONE*0.10,Art.SAND if not gentle else Art.MINT,true)
 				cushion_dust.append(dust)
 			hint="正中软垫 · 无损" if gentle else "硬地冲击 −%.1f" % damage
-			bay.audio.play_cue("load" if gentle else "bonk")
+			play_contact()
 			return false
 		update_geometry(p)
 		return false
 	if phase=="landed":
 		contact_time+=dt
 		var u:=clampf(contact_time/0.58,0,1)
-		if gentle:cushion.scale=Vector3(1+0.16*sin(PI*u),1-0.54*sin(PI*u),1+0.16*sin(PI*u))
+		if gentle:set_cushion_contact(u)
 		for j in cushion_dust.size():
 			var a:=j*TAU/7;var d:=(0.20+u*(0.54 if gentle else 1.22))
 			var origin:Vector3=contact_ring.position

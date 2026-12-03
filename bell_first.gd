@@ -33,9 +33,16 @@ var art:=preload("res://workshop.gd").new()
 var audio:=preload("res://sound.gd").new()
 var freight:=preload("res://bell_cast.gd").new()
 var wind_job:=false
+var berth_origin:=Vector2.ZERO
+var berth_heading:=0.
+var berth_travel_time:=0.
 var truck:Node3D
 var worker:Node3D
 var yoke:Node3D
+var pilot_berth:=preload("res://port_pilot_berth.gd").new()
+var answer_water:Node3D
+var port_crane:=preload("res://port_bell_crane.gd").new()
+var port_tackle := preload("res://port_bell_tackle.gd").new()
 var rig:Node3D
 var cam:=Camera3D.new()
 var atmosphere:=Environment.new()
@@ -147,16 +154,20 @@ var tick_ui:=0.
 func _ready()->void:
 	driven_sections.resize(101)
 	add_child(land);land.build();coast.build(land);lift.build(land.stations.yard);lift.echo_bluff(land);encounters.build(self)
+	preload("res://bell_terraces.gd").new().build(land)
 	add_child(audio);audio.set_scene("yard");audio.bg.volume_db=-23.
 	land.cup.add_child(cup_call);cup_call.stream=preload("res://audio/ferryman_cup.wav");cup_call.unit_size=19.;cup_call.max_distance=99.;cup_call.volume_db=-2.
 	add_child(tone);land.add_child(reply);reply.max_distance=190.;reply.unit_size=30.;reply.volume_db=-3
 	for key in ["bronze_reply","ferryman_cup","harbor_horn","pilot_horn","family_bronze"]:tracks.append(load("res://audio/"+key+".wav"))
+	land.stations.port.add_child(pilot_berth);pilot_berth.build(land)
+	land.harbor_frame.add_child(port_tackle)
 	truck=art.truck(self)
 	wheel_traces.build(self,func():return -yaw,func():return true)
 	for w in truck.find_children("*","Node3D",true,false):
 		if w.is_in_group("wheels"):wheels.append(w)
 	truck.position=land.surface(pos)
 	worker=art.courier(self);worker.position=land.surface(porter);add_child(freight)
+	freight.carrier=truck
 	freight.position=land.frame.global_position+Vector3.UP*.64
 	var relic:=preload("res://bell_relic.gd").new()
 	clay_piece=relic.shard(worker);clay_piece.position=Vector3(-.15,.85,.35);clay_piece.scale=Vector3.ONE*.66;clay_piece.hide()
@@ -197,6 +208,8 @@ func _ready()->void:
 	foreman_face.bind(land.apprentice,.47);apprentice_face.bind(lift.hand,1.14)
 	daughter_face.bind(coast.daughter,.79);ferryman_face.bind(land.elder,2.3)
 	sailmaker_face.bind(land.helper,1.7);pilot_face.bind(land.captain,2.9)
+	add_child(port_crane)
+	port_crane.build_station(self,land.surface(land.road(END))+Vector3(-1.42,1.27,0),Vector2(END+1.8,6.5))
 	restore();pose(1.);update_hud()
 
 func setup_signal_props()->void:
@@ -271,15 +284,18 @@ func save()->void:
 	var step:=stage
 	if step in ["listen","altar","inlay","mountain"]:step="drive"
 	if step=="first_drop":step="yard"
+	if step=="berthing":step="dock"
 	if step=="camp_talk":step="drive"
-	if step=="crane":step="dock"
-	checkpoint.emit({"step":step,"first_worked":first_worked,"fog_reach":fog_reach,"catch_seen":first_catch_seen,"slip":slip,"driven":driven_sections,"events":encounters.snapshot(),"repair":rigging_repaired,"pos":pos,"yaw":yaw,"porter":porter,"carry":carried,"turned":depot_turned,"passed":gate_passed,"song":learned,"blessing":blessing,"packed":packed,"visits":visited,"hp":hp,"time":elapsed})
+	if step=="crane":step="ring" if is_instance_valid(rig) and rig.phase=="mount" else "dock"
+	checkpoint.emit({"step":step,"first_worked":first_worked,"fog_reach":fog_reach,"catch_seen":first_catch_seen,"slip":slip,"strap_distance":rope_grip.travel_left,"strap_pull":brace_left,"driven":driven_sections,"events":encounters.snapshot(),"repair":rigging_repaired,"pos":pos,"yaw":yaw,"porter":porter,"carry":carried,"turned":depot_turned,"passed":gate_passed,"song":learned,"blessing":blessing,"packed":packed,"visits":visited,"hp":hp,"time":elapsed})
 	checkpoint_at=pos
 
 func restore()->void:
 	if record.is_empty():return
 	if record.has("driven") and record.driven is PackedByteArray and record.driven.size()==driven_sections.size():driven_sections=record.driven.duplicate()
 	first_catch_seen=record.get("catch_seen",false);slip=clampf(record.get("slip",0.),-.83,.83)
+	rope_grip.travel_left=clampf(float(record.get("strap_distance",0.)),0.,Catch.RECOVERY_METERS)
+	brace_left=clampf(float(record.get("strap_pull",0.)),0.,Catch.DURATION)
 	encounters.restore(record.get("events",{}));rigging_repaired=record.get("repair",false)
 	stage=record.get("step","opening");
 	fog_reach=clampf(float(record.get("fog_reach",-999.)),-999.,END+205.)
@@ -288,9 +304,13 @@ func restore()->void:
 	blessing=record.get("blessing",false);learned=record.get("song",false);packed=record.get("packed",false);visited=record.get("visits",0);hp=record.get("hp",100.);elapsed=record.get("time",0.)
 	first_worked=record.get("first_worked",stage not in ["opening","call"]);mountain_cup.visible=blessing
 	if stage not in ["opening","call","yard","silence","drive","dock","ring","arrival","ledger","invite"]:stage="yard"
+	if stage in ["ring","arrival","ledger","invite"]:
+		pos=land.road(END);yaw=0.
 	if stage not in ["opening","call","yard"]:attach_bed()
-	if stage in ["ring","arrival","ledger","invite"]:mount_bell()
 	truck.position=land.surface(pos);truck.rotation.y=-yaw;worker.position=land.surface(porter) if stage in ["yard","opening"] else worker.position
+	if stage in ["ring","arrival","ledger","invite"]:
+		port_crane.park(true)
+		mount_bell()
 	checkpoint_at=pos
 
 func switch(next:String)->void:
@@ -347,16 +367,51 @@ func action()->void:
 				lesson_assist=true;answer_time=0.;one_shot(1,.88);tell("老渡工：对，就这么敲。我儿子的船听见了，会给你回号。" ,3.)
 		"dock":request_dock()
 		"ring":
-			switch("arrival");one_shot(4 if learned else 0);tell("女孩屏住了呼吸。" if learned else "船夫把缆绳搭在木桩上，望向海面。",1.9)
+			switch("arrival");one_shot(4 if learned else 0)
 		"ledger":settle(false)
+
+func port_impact_loss()->float:
+	return minf(hp,minf(12.,rig.damage*.32))
 
 func request_dock()->void:
 	if hp<30.:
 		hp=43.;rigging_repaired=true;audio.play_cue("buckle");save();tell("港里的铜匠替你铆住裂口。扣除修缮费，钟还能挂起来。",5.);return
-	begin_crane()
+	var berth:=land.road(END)
+	var gap:=pos.distance_to(berth)
+	if gap<.08 and absf(wrapf(yaw,-PI,PI))<.05:
+		begin_crane()
+		return
+	berth_origin=pos
+	berth_heading=yaw
+	# A truck facing down the quay can roll straight under the hook. For a
+	# reverse or crosswise arrival, cut across the crew's parking manoeuvre.
+	var rolls:=pos.x<=END and absf(pos.y)<2.2 and cos(yaw)>.78
+	berth_travel_time=clampf(gap/3.1,.72,3.7) if rolls else 0.
+	speed=0.;velocity=Vector2.ZERO
+	switch("berthing")
+
+func berth_truck(dt:float)->void:
+	var destination:=land.road(END)
+	var travel:=smoothstep(0.,berth_travel_time,age) if berth_travel_time>0. else (1. if age>=.24 else 0.)
+	var before:=pos
+	pos=berth_origin.lerp(destination,travel)
+	yaw=lerp_angle(berth_heading,0.,travel)
+	truck.position=land.surface(pos);truck.rotation.y=-yaw
+	truck.rotation.x=lerpf(truck.rotation.x,0.,1.-exp(-dt*7.))
+	truck.rotation.z=lerpf(truck.rotation.z,0.,1.-exp(-dt*7.))
+	freight.position.z=slip*.78*(1.-travel)
+	freight.rotation.x=swing*.36*(1.-travel)
+	for wheel in wheels:wheel.rotation.z-=pos.distance_to(before)/.52
+	if berth_travel_time==0.:
+		fade.modulate.a=smoothstep(0.,.22,age)*(1.-smoothstep(.26,.53,age))
+	if age>=maxf(berth_travel_time,.55):
+		fade.modulate.a=0.
+		begin_crane()
+
 func begin_crane()->void:
 	speed=0.;velocity=Vector2.ZERO;pos=land.road(END);yaw=0.;truck.position=land.surface(pos);truck.rotation=Vector3.ZERO;freight.position=Vector3(-1.42,1.27,0);freight.rotation=Vector3.ZERO
-	rig=preload("res://quay_crane.gd").new();add_child(rig);rig.begin(self,Vector2(END+1.8,6.5));switch("crane")
+	rig=port_crane
+	rig.take_load();port_tackle.wait_at_block(worker);switch("crane")
 func settle(buy:bool)->void:
 	if finished_view or stage!="ledger":return
 	finished_view=true
@@ -637,6 +692,7 @@ func _physics_process(dt:float)->void:
 			if age>2.83 and song_beat==1:yard_sound(2,lift.loads[1].global_position,-3.);song_beat=2
 			if age>3.93:worker.hide();switch("drive");tell("师傅敲木架，陶耳把声音送到了对坡。第二篮也到地了。" ,4.)
 		"drive":drive_tick(dt,input.y,input.x)
+		"berthing":berth_truck(dt)
 		"listen":
 			if song_beat<0:one_shot(1,1.,-4.);song_beat=0
 			land.cup.rotation.x=sin(age*12.)*.34*exp(-fmod(age,.56)*3.) if age<2.6 or lesson_hold>=0. else 0.
@@ -645,18 +701,33 @@ func _physics_process(dt:float)->void:
 				if answer_time>2.8:
 					learned=true;switch("drive");tell("老渡工：多谢。到了港口敲这三下，我儿子的船会回号。",6.)
 		"crane":
-			if rig.tick(dt,input.x):
-				hp=maxf(0.,hp-minf(12.,rig.damage*.32))
-				var missed:bool=rig.alignment>1.85;rig.queue_free();rig=null
-				if missed:attach_bed();switch("dock");tell("吊钩收回了钟。看地上的圆影，卸到金圈里。",4.)
-				elif hp<30.:attach_bed();switch("dock");tell("钟口裂开了。请码头铜匠先铆好，再起吊。",4.)
-				else:mount_bell();switch("ring");tell("钟挂好了。码头的人都停下来，等你敲第一声。",4.)
+			if rig.phase=="mount":
+				var before:float=port_tackle.elapsed
+				var secured:=port_tackle.lift(dt,freight,worker)
+				rig.unload_cushion(port_tackle.to_local(freight.global_position).y-port_tackle.landed.y)
+				if before<.58 and port_tackle.elapsed>=.58:yard_sound(1,freight.global_position,-6.)
+				if secured:
+					port_crane.park(true);rig=null
+					mount_bell();switch("ring")
+			elif rig.phase=="recover":
+				if rig.recover(dt):
+					port_crane.park(false);rig=null;attach_bed();switch("dock")
+					tell("钟口裂开了。请码头铜匠先铆好，再起吊。" if hp<30. else "钟已收回车上。让浅金圈落进布垫，再脱钩。",4.)
+			elif rig.tick(dt,input.x):
+				hp-=port_impact_loss()
+				if rig.alignment>1.85 or hp<30.:
+					rig.begin_recovery()
+					save();update_hud()
+				else:
+					rig.phase="mount";rig.shadow.hide();rig.contact_ring.hide();yoke.hide()
+					port_tackle.start(freight);save();update_hud()
 		"arrival":
 			var beat:=0 if age<2.8 else (1 if age<5.5 else 2)
 			if beat>song_beat:
 				song_beat=beat
 				if beat==1:
-					one_shot(2 if learned else 3,1.,-4.)
+					reply.global_position=coast.skiff.global_position if learned else land.ferry.global_position
+					reply.stream=tracks[2 if learned else 3];reply.pitch_scale=1.;reply.volume_db=-4.;reply.play()
 					if not learned:tell("领港人：听到了！把缆绳抛过来。",2.8)
 				elif beat==2:
 					tell("渡工女儿：是爸爸！我在这儿！" if learned else "领港员听见了。第一条渡船正在靠岸。",5.5)
@@ -690,7 +761,8 @@ func cast_tick(dt:float)->void:
 	if port_signal.visible:
 		var pulse:=signal_pulse(age-2.8,.55,1.24) if stage=="arrival" else 0.
 		if stage=="opening":pulse=1.-smoothstep(.16,.5,absf(lookout_age-3.25))
-		port_signal.scale=Vector3(.30,.36,.27)*(.45+3.8*pulse)
+		var strength:=3.8 if stage=="opening" else 1.55
+		port_signal.scale=Vector3(.30,.36,.27)*(.45+strength*pulse)
 	var now:=elapsed
 	var smith:=land.apprentice
 	if stage in ["opening","call","first_drop","silence","yard","mountain"]:
@@ -722,7 +794,9 @@ func cast_tick(dt:float)->void:
 		var greeting:=stage=="arrival" and learned and age>5.
 		var sea:=stage=="opening" or (stage=="arrival" and age<5.)
 		daughter_face.perform(dt,now,Vector2(.53 if sea else -.10,-.12 if greeting else .05),.92 if greeting or stage=="invite" else -.76,stage=="invite" and age<5. or greeting and age<7.6)
-		pilot_face.perform(dt,now,Vector2(.26,-.07),.58 if stage=="invite" else -.47,age<4.3 and stage in ["opening","invite"])
+		var answering:=stage=="arrival" and not learned and age>=2.8 and age<5.35
+		var line_cast:=smoothstep(6.1,7.,age) if stage=="arrival" else 0.
+		pilot_face.perform(dt,now,Vector2(.26-.52*line_cast,-.07+.14*line_cast),.58 if answering or stage=="invite" else -.47,answering or age<4.3 and stage in ["opening","invite"])
 
 func pose(dt:float)->void:
 	if stage=="opening" and age<3.5:
@@ -740,7 +814,16 @@ func pose(dt:float)->void:
 	elif stage=="arrival":twilight+=.37*smoothstep(2.,9.,age)
 	if stage=="mountain":twilight=.28
 	evening(twilight)
+	if pos.x>END-85.:
+		var breeze:=0.
+		if stage=="crane" and rig.phase=="carry":
+			breeze=signf(rig.gust_force)*(1.-smoothstep(0.,.65,rig.gust_wait))
+		coast.quay_canvas.set_shader_parameter("clock_time",elapsed)
+		coast.quay_canvas.set_shader_parameter("breeze",breeze)
 	var haze:=smoothstep(1112.,1368.,pos.x)*(1.-.45*smoothstep(END-80.,END,pos.x))
+	# Keep enough separation between the bell and the pale buildings behind it.
+	if stage in ["drive","dock","berthing","crane","ring","arrival"]:
+		haze*=lerpf(1.,.38,smoothstep(END-52.,END-7.,pos.x))
 	if stage=="drive" and pos.x>1224. and pos.x>fog_reach-235.:
 		var road_corridor:=1.-smoothstep(7.,20.,land.road_dist(pos))
 		haze*=1.-.54*smoothstep(3.,65.,fog_reach-pos.x)*road_corridor
@@ -818,7 +901,7 @@ func pose(dt:float)->void:
 		at=near_bell.lerp(near_winch,follow)
 		offset=Vector3(-1.8,1.64,5.65).lerp(Vector3(3.5,1.83,7.05),follow)
 	elif stage=="invite":
-		land.ferry.position=Vector3(5.,-.6,21.)+Vector3.UP*sin(elapsed*1.2)*.09
+		pilot_berth.pose(15.,elapsed)
 		var host:=coast.daughter if learned else land.captain
 		at=host.global_position+Vector3.UP*1.12;offset=Vector3(-2.8,1.46,-4.18)
 		if not learned:land.captain.global_rotation.y=-2.54;land.captain.get_node("ArmL").rotation.x=-.81+.16*sin(age*2.)
@@ -832,18 +915,48 @@ func pose(dt:float)->void:
 		at=land.elder.global_position+Vector3.UP*1.1;offset=Vector3(-3.4,1.5,-4.1)
 	elif stage in ["ring","arrival","ledger"]:
 		var u:=smoothstep(1.4,9.,age) if stage=="arrival" else (1. if stage in ["ledger","invite"] else 0.)
-		land.ferry.position=land.boat_from.lerp(Vector3(5.,-.6,21.),u)+Vector3.UP*sin(elapsed*1.2)*.09
-		land.ferry.rotation.z=sin(elapsed*.83)*.022
+		pilot_berth.pose(age if stage=="arrival" else (15. if stage=="ledger" else 0.),elapsed)
+		if stage=="arrival":
+			if not is_instance_valid(answer_water):
+				answer_water=preload("res://port_answer_water.gd").new()
+				add_child(answer_water)
+			var answering_ship:Node3D=coast.skiff if learned else land.ferry
+			answer_water.pose(age,answering_ship,learned)
+			if song_beat==1:reply.global_position=answering_ship.global_position+Vector3.UP
 		at=land.harbor_frame.global_position+Vector3.UP*2.+Vector3(1.8,0,5.4)*u;offset=Vector3(-7.7,4.5,-8.5)
+		var wide:=smoothstep(.78,2.5,age) if stage=="arrival" else (0. if stage=="ring" else 1.)
+		at=(land.harbor_frame.global_position+Vector3(-.35,2.15,0)).lerp(at,wide)
+		offset=Vector3(-5.8,1.6,2.8).lerp(offset,wide)
+		if stage=="arrival" and not learned:
+			var wave:=smoothstep(2.3,2.85,age)*(1.-smoothstep(4.5,5.3,age))
+			land.captain.get_node("ArmL").rotation.z=-1.98*wave+.26*sin(age*7.)*wave
+			if age>=2.26:
+				immediate=immediate or age-dt<2.26
+				var tie:=smoothstep(6.95,8.45,age)
+				var rail:Vector3=land.captain.global_position+Vector3.UP*1.1
+				at=rail.lerp(pilot_berth.to_global(pilot_berth.POST),tie*.42)
+				offset=land.ferry.global_basis*Vector3(-3.1,2.1,5.9+1.6*tie)
 		if stage=="arrival" and learned:
-			var return_call:=smoothstep(1.7,2.75,age)*(1.-smoothstep(4.1,5.55,age))
-			at=at.lerp(coast.skiff.global_position+Vector3.UP*.85,return_call)
-			offset=offset.lerp(Vector3(-4.3,2.1,-6.5),return_call)
-			var reaction:=smoothstep(4.1,5.55,age)*(1.-smoothstep(8.7,10.9,age))
-			at=at.lerp(coast.daughter.global_position+Vector3.UP*1.17,reaction)
-			offset=offset.lerp(Vector3(-3.4,1.6,5.6),reaction)
+			if age>=4.32:
+				immediate=immediate or age-dt<4.32
+				at=coast.daughter.global_position+Vector3.UP*1.05
+				offset=Vector3(-2.5,1.23,1.25).lerp(Vector3(.85,1.25,2.85),smoothstep(5.0,9.3,age))
+			elif age>=2.47:
+				immediate=immediate or age-dt<2.47
+				at=coast.skiff.global_position+Vector3.UP*.85
+				offset=Vector3(-4.3,2.1,-6.5)
 		freight.body.rotation.z=.14*sin(age*7.)*exp(-age*.49) if stage=="arrival" else 0.
-	elif stage in ["dock","crane"]:
+	elif stage=="crane" and is_instance_valid(rig) and rig.phase=="mount":
+		at=land.harbor_frame.global_position+Vector3(-.35,2.15,0)
+		offset=Vector3(-5.8,1.6,2.8)
+	elif stage=="crane":
+		# As the trolley reaches the pad, bring the landing into the foreground.
+		# The camera tracks the carriage, never the swinging bell.
+		var travel:=smoothstep(.12,.89,rig.trolley/rig.length)
+		var midpoint:Vector3=rig.start.lerp(rig.pad,.54)
+		at=midpoint.lerp(rig.pad,travel*.64)+Vector3.UP*lerpf(1.66,2.02,travel)
+		offset=Vector3(-7.7,6.8,7.4).lerp(Vector3(-7.6,6.1,3.4),travel)
+	elif stage in ["dock","berthing"]:
 		at=land.surface(Vector2(END,3))+Vector3.UP*1.8;offset=Vector3(-8.2,7.4,8.5)
 	else:
 		var ahead:=Vector3(cos(yaw),0,sin(yaw));at=truck.global_position+Vector3.UP*1.65+ahead*1.9;offset=-ahead*11.7+Vector3.UP*(5.2+.035*absf(speed));at+=Vector3.UP*.52
@@ -854,6 +967,7 @@ func pose(dt:float)->void:
 	if stage=="first_drop" and age>.55 and age<1.85:
 		coast.skiff.show();coast.skiff.rotation.y=-.12-.94*smoothstep(.55,1.7,age);at=coast.skiff.global_position+Vector3.UP*1.1;offset=Vector3(-3.4,1.63,-6.5)
 	if stage=="arrival" and age>9.8:
+		immediate=immediate or age-dt<=9.8
 		at=convoy.global_position+Vector3(1.,1.2,-1.8);offset=Vector3(-6.8,4.8,-10.)
 	var smoothing:=1. if immediate else 1.-exp(-dt*(6. if stage=="drive" else 3.5))
 	if not cam_started or cam.global_position.distance_to(at)>100.:smoothing=1.
@@ -870,12 +984,22 @@ func pose(dt:float)->void:
 	elif stage in ["inlay","mountain"]:awaken=.82
 	freight.answer(awaken,dt)
 	if freight.tongue:freight.tongue.rotation.x=swing*.55+sin(echo_age*12.)*exp(-echo_age*2.2)*.35
+	if stage in ["ring","arrival","ledger","invite"]:
+		var stroke:=0.
+		if stage=="arrival":
+			stroke=signal_pulse(age,.38,1.04) if learned else 1.-smoothstep(.08,.52,age)
+		freight.body.position=Vector3.UP*1.30-freight.body.basis*(Vector3.UP*1.30)
+		freight.tongue.rotation=Vector3(.49*stroke,0,-.57*stroke)
+		port_tackle.mounted(freight,worker,stroke)
 	var warning:=rope_grip.available(slip/BELL_RAIL,speed,catch_left,brace_left)
 	cue_strap.visible=stage=="drive" and (warning or brace_left>0.)
 	if cue_strap.visible:cue_strap.scale=Vector3.ONE*(1.+.065*sin(PI*catch_left/Catch.WINDOW))
-	if stage=="drive" and not pause_panel and (warning or brace_left>0. or tag_time>0. or hit_lock>0. or absf(slip)>.37):
+	var strap_hint:=rope_grip.hint(slip/BELL_RAIL,speed,catch_left,brace_left)
+	if stage=="drive" and not pause_panel and (not strap_hint.is_empty() or tag_time>0. or hit_lock>0. or absf(slip)>.37):
 		bell_tag.set_balance(true,slip/BELL_RAIL)
-		var detail:=rope_grip.hint(slip/BELL_RAIL,speed,catch_left,brace_left) if warning or brace_left>0. else (tag_text if tag_time>0. else ("货物受冲击" if hit_lock>0. else ""))
+		var detail:=strap_hint
+		if tag_time>0. and (hit_lock>0. or detail.is_empty()):detail=tag_text
+		elif hit_lock>0. and detail.is_empty():detail="货物受冲击"
 		bell_tag.follow(cam,freight.global_position+Vector3.UP*1.48,"回声钟",hp,detail,warning or hit_lock>0.)
 	else:bell_tag.hide()
 func next_task()->String:
@@ -924,15 +1048,15 @@ func update_hud()->void:
 		"silence":title.text="铸钟山　/　第二篮";caption.text="铜钟已经上车";controls.text="E  发车去白帆港" if age>=1.35 else "";ledger.text="师傅：钟搬走了，敲木架可传不到对坡。那篮铜，只能先吊着了。"
 		"invite":
 			title.text="白帆港　/　入夜";caption.text="蓝棚木阶的夜渡正要启航"
-			ledger.text="渡工女儿：爷爷还在山上等消息。能把信带给双灯窑的窑工吗？他明早上山。" if learned else "领港人：多亏你送来这口钟。走吧，我载你去上夜班。"
+			ledger.text="渡工女儿：爷爷还在山上等消息。能把信带给双灯窑的窑工吗？他明早上山。" if learned else "领港人：你听，夜船循着港钟靠岸了。来蓝棚木阶看看吧。"
 			if learned and letter_history==1:ledger.text="渡工女儿：信还在船上。去双灯窑那班船，你一起来吗？"
 			if learned and letter_history==2:ledger.text="渡工女儿：爷爷收到了，谢谢你。今晚还跟我们跑一班吗？"
 			controls.text="E  跟船去双灯窑　　 B  回委托簿" if learned and letter_history<2 else "E  随船开夜班　　 B  回委托簿"
 		"yard":
 			controls.text="WASD  走动" if not carried else ""
 		"drive":
-			caption.text="%s　　距白帆港 %.1f 公里　　%d km/h"%[("旧渡路" if old_road else "海岸公路"),km,roundi(absf(speed)*3.6)]
-			controls.text="W 加速　S 刹车　A D 转向　空格 敲钟问路" if pos.x<48. else ""
+			caption.text="%d km/h"%roundi(absf(speed)*3.6)
+			controls.text="W 加速　 A D 转向　 S 刹车" if pos.x<48. else ""
 			if controls.text=="" and ((pos.x>land.FORK-80. and pos.x<land.FORK+105.) or (mist_wait>4.5 and pos.x>1224. and fog_reach<pos.x+15.)):controls.text="空格  敲钟问路"
 			if km<.04:controls.text="S  减速，停到钟架旁"
 		"camp_talk":
@@ -950,8 +1074,16 @@ func update_hud()->void:
 				ledger.text=["老渡工：来，先轻按一下。我孙女也在码头等她爸爸呢。","老渡工：再轻按一下。","老渡工：最后一下按久点，再松手。"][clampi(lesson_hits,0,2)] if phrase_left<=0. else phrase
 			elif answer_time>=0.:
 				controls.text="";ledger.text="老渡工：对，就是这声。到港口还这么叫，他认得。"
-		"dock":controls.text="E　请港口铜匠铆住裂口（修缮费 4 枚）" if hp<30. else ""
-		"crane":controls.text="A / D  移动吊车　　"+str(rig.hint if is_instance_valid(rig) else "")
+		"berthing":
+			caption.text="靠上吊车";controls.text=""
+		"dock":
+			caption.text="把回声钟安在港口钟架上"
+			controls.text="修缮费 4 枚" if hp<30. else ""
+		"crane":
+			controls.text=rig.hint
+			if rig.phase=="carry":controls.text="A / D  移动吊车　　"+rig.hint
+			elif rig.phase=="landed" and not rig.gentle:controls.text="车板冲击" if rig.over_truck_bed(freight.global_position) else "落偏了"
+			if rig.phase=="landed" and not rig.gentle:controls.text+="　铜钟完整度 −%.1f"%port_impact_loss()
 		"ring":controls.text="敲出爷爷教你的船号" if learned else ""
 		"arrival":controls.text=""
 		"ledger":
@@ -964,7 +1096,10 @@ func update_hud()->void:
 	manifest.visible=not waybill.visible
 	var show_text:=(stage!="ledger" or pause_panel) and not waybill.visible
 	for text_node in [title,caption,controls,ledger]:text_node.visible=show_text
-	var cinematic:=stage in ["opening","first_drop","silence","mountain","arrival","invite","inlay"] and not pause_panel and not waybill.visible
+	var mounting:bool=stage=="crane" and is_instance_valid(rig) and rig.phase=="mount"
+	if stage=="crane" and is_instance_valid(rig) and rig.phase=="recover" and not pause_panel:controls.text="收钩回车"
+	if mounting and not pause_panel:controls.text="";ledger.text=""
+	var cinematic:=(mounting or stage in ["opening","first_drop","silence","mountain","arrival","invite","inlay"]) and not pause_panel and not waybill.visible
 	cinema_bars.visible=cinematic
 	controls.position.y=610. if cinematic else 637.
 	ledger.position.y=550. if cinematic else 571.
@@ -973,6 +1108,10 @@ func update_hud()->void:
 		ledger.add_theme_constant_override("outline_size",5)
 	else:
 		guide.visible=not waybill.visible
+	if stage=="ring" and not pause_panel and not waybill.visible:
+		title.hide();caption.hide();controls.hide();ledger.hide();manifest.hide()
+	if stage=="crane" and not pause_panel and not waybill.visible:
+		title.hide();caption.hide();controls.hide();ledger.hide()
 	manifest.refresh()
 static func fare(integrity:float,song:bool,repaired:=false)->int:return 14+(12 if integrity>=90 else (7 if integrity>=60 else 2))+(6 if song else 0)-(4 if repaired else 0)
 

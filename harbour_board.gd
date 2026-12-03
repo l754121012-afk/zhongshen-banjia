@@ -48,9 +48,14 @@ func _ready()->void:
 		entry_box.add_child(b);rows.append(b);b.pressed.connect(func():selected.emit(i))
 	add_child(close);close.position=Vector2(1008,65);close.size=Vector2(157,46);style(close);close.text="合上  Esc";close.pressed.connect(func():closed.emit())
 
-func present(mask:int,done:bool,caption:String)->void:
+func present(mask:int,done:bool,caption:String,pending_note:bool)->void:
 	allowed=mask;current=8 if done else 7
-	continuation.text=("继续航程　" if done else "上山借钟　")+"·　"+caption
-	detail.text="蓝棚木阶西侧挂着居民的托付。靠过去，就能读到纸条。" if done else "白帆港起雾了，山上的钟，也许能让船找到回家的路。"
+	continuation.text="回车　"+caption
+	if pending_note:
+		detail.text="夜渡从蓝棚木阶起航。靠岸时，也可以听听街坊的托付。" if caption=="去蓝棚木阶" else "下次回来，仍能接着这一程走。"
+	elif done:
+		detail.text="已经接下的托付，可以从下方的航程记录回访。"
+	else:
+		detail.text="白帆港起雾了，山上的钟，也许能让船找到回家的路。"
 	for i in rows.size():rows[i].visible=(mask & (1<<i))!=0 and i!=current
 	show()

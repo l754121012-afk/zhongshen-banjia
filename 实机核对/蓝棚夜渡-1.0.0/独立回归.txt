@@ -1,0 +1,15 @@
+checked-night_passage-193506   ERRORS 0
+checked-night_passage-193527   ERRORS 0
+checked-quay_dividend-193522   DIVIDENDS true
+checked-wish_journey-193514   WISH ERRORS 0
+cold-save-clay   COLD clay true / 回车　把船上的陶灯送回木阶 / wallet 21
+cold-save-mirror   COLD mirror true / 回车　回木阶接下一班 / wallet 31
+cold-save-passenger   COLD passenger true / 回车　送船上的窑工回家 / wallet 29
+interrupt-fall   INTERRUPT fall ERRORS 0
+interrupt-lift   INTERRUPT lift ERRORS 0
+interrupt-lit-later   INTERRUPT lit-later ERRORS 0
+interrupt-lit-start   INTERRUPT lit-start ERRORS 0
+interrupt-recovery   INTERRUPT recovery ERRORS 0
+post-quay_quality   QUAY QUALITY ERRORS 0
+release-cargo_matrix   CARGO MATRIX ERRORS 0
+release-zephyr_systems   SYSTEM ERRORS 0

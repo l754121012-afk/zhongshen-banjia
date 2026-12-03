@@ -46,7 +46,9 @@ func altitude(x:float)->float:
 	return 13.+57.*(1.-smoothstep(100.,436.,x))+43.*smoothstep(436.,680.,x)*(1.-smoothstep(888.,1112.,x))+37.*smoothstep(1048.,1140.,x)*(1.-smoothstep(1240.,1420.,x))-11.*smoothstep(1408.,1544.,x)+4.*sin(x*.016)*smoothstep(0.,80.,x)*(1.-smoothstep(1480.,1564.,x))
 # The outer rut has settled into the hillside on the first descent.
 func crossfall(x:float)->float:
-	return -.105*smoothstep(73.,94.,x)*(1.-smoothstep(144.,165.,x))
+	var first_descent:=-.105*smoothstep(73.,94.,x)*(1.-smoothstep(144.,165.,x))
+	var ford_exit:=.096*smoothstep(395.,415.,x)*(1.-smoothstep(443.,465.,x))
+	return first_descent+ford_exit
 
 func ground(p:Vector2)->float:
 	var h:=natural_ground(p)
@@ -171,7 +173,38 @@ func populate()->void:
 		for side in [-1.,1.]:
 			var point:=road(x,side>0.,side*5.9)
 			waystones.append(xf(surface(point)+Vector3.UP*.46,Vector3(.30,.92,.32)))
+	bend_shoulder(120.,1.)
+	bend_shoulder(431.,-1.)
 	scatter(pine,near_trees,"#51745e");scatter(bark,trunks,"#86674f");scatter(rock,stone_transforms,"#a19986");scatter(pine,grasses,"#839861");scatter(post,waystones,"#d8c6a1")
+
+func bend_shoulder(apex:float,outside:float)->void:
+	# Progressively closer stones trace the outside of the turn as it tightens.
+	for offset in [-37.,-23.,-12.,-3.,5.,13.]:
+		var p:=road(apex+offset,false,6.8*outside)
+		var crest:=1.-minf(1.,absf(offset)/37.)
+		var scale3:=Vector3(1.15+.55*crest,.66+.27*crest,1.02)
+		var foot:=surface(p)
+		stone_transforms.append(xf(foot+Vector3.UP*.28,scale3))
+		if apex<200. and offset in [-23.,5.]:
+			stone_transforms.append(xf(foot+Vector3.UP*.77,Vector3(.73,.41,.65)))
+		elif apex>400.:
+			grasses.append(xf(foot+Vector3(0,.38,-.72),Vector3(.74,.95,.54)))
+	for lateral in [-.92,.92]:
+		var ribbon:=SurfaceTool.new()
+		ribbon.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for j in 35:
+			var x:=apex-43.+j*2.
+			var wear:=smoothstep(0.,6.,j)*(1.-smoothstep(26.,34.,j))
+			for edge in [-1.,1.]:
+				var p:=road(x,false,lateral+outside*(.30+.62*wear)+edge*(.025+.12*wear))
+				ribbon.set_normal(Vector3.UP)
+				ribbon.add_vertex(surface(p)+Vector3.UP*.058)
+		var rut:=MeshInstance3D.new()
+		rut.mesh=ribbon.commit()
+		var earth:=StandardMaterial3D.new()
+		earth.albedo_color=Color("#a89170");earth.cull_mode=BaseMaterial3D.CULL_DISABLED
+		rut.material_override=earth;rut.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(rut)
 
 func text3(parent:Node3D,pos:Vector3,words:String,size_px:=.010)->Label3D:
 	var l:=Label3D.new();parent.add_child(l);l.position=pos;l.billboard=BaseMaterial3D.BILLBOARD_ENABLED;l.text=words;l.font=preload("res://harbour_fonts.gd").body();l.font_size=30;l.pixel_size=size_px;l.modulate=Color("#ffe9b6");l.outline_size=8;return l
@@ -215,10 +248,16 @@ func build_sites()->void:
 		var tuft:=a.ball(elder,Vector3(side*.12,1.405,.31),Vector3(.24,.082,.10),"#c3b39b")
 		tuft.rotation.z=side*.16
 	var port:=site(road(END));stations.port=port;harbor_frame=frameset(port,Vector3(1.8,0,6.5))
+	var timber:=ShaderMaterial.new()
+	timber.shader=preload("res://port_oiled_timber.gdshader")
+	for beam:MeshInstance3D in harbor_frame.get_children():
+		beam.material_override=timber
 	for j in 4:
-		craft.villa(port,Vector3((j-1)*9.2,0,-11.-j%2*3),6.6,3.5+j%3,PI*.87,j%3)
+		craft.villa(port,Vector3((j-1)*9.2,0,-11.-j%2*3),6.6,3.5+j%3,-PI*.13,j%3)
 	for j in 27:a.box(port,Vector3((j-13)*.65,-.12,12.5),Vector3(.63,.28,8.6),"#ac8967")
-	var tower:=a.group(port,Vector3(19,0,8.3));a.cyl(tower,Vector3.UP*3.1,1.8,1.26,6.2,"#d5bf9b")
+	var tower:=a.group(port,Vector3(19,0,8.3))
+	var tower_stone:=a.cyl(tower,Vector3.UP*3.1,1.8,1.26,6.2,"#d5bf9b")
+	tower_stone.material_override=craft.mineral("#c3b495","#9d917f")
 	far_lamp=a.ball(tower,Vector3.UP*6.9,Vector3(1.1,1.35,1.1),"#ffcf72",true)
 	for j in 5:a.column(port,Vector3(-7.+j*4.,-.6,16.8),1.55)
 	ferry=a.group(port);boat_from=Vector3(28.,-.7,52.)

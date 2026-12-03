@@ -162,20 +162,28 @@ static func night(j)->void:
 	var line:="渡客：还有位子吗？我一直等到天黑。"
 	var answer:="船夫：靠近岸边，问清他想去哪一站。"
 	var key:="ferry"
-	if j.grain_status==1 or (j.lighter and j.worker_signed and j.grain_status==0):
+	var carrying_freight:bool=j.bread_loaded or j.fruit_reserved
+	if j.grain_status==1 or (j.lighter and j.worker_signed and j.grain_status==0 and not j.worker_aboard and not carrying_freight and not j.letter_is_current()):
 		subject=j.lighter.hull;line="这艘驳船吃水深，满船麦子等着进港。";answer="船夫：过窄口得替船尾也留个弯。";key="grain"
-	elif j.worker_aboard or (j.works==3 and not j.worker_signed):
-		subject=j.worker if j.worker_aboard else j.pots.buyer;line="窑工：炉子总算可以封了。末班船还在吗？";answer="蓝棚的木阶亮着灯。窑工今晚想从那儿上岸。";key="worker"
-	elif j.harbor_song and j.letter_stage<2 and j.bell_boarding:
+	elif j.worker_aboard:
+		subject=j.worker;line="窑工：我还在船上呢。看见那三盏灯，就到我家了。";answer="把船靠到蓝棚木阶，让晚班的人上岸。";key="worker"
+	elif j.works==3 and not j.worker_signed and not carrying_freight and not j.letter_is_current():
+		subject=j.pots.buyer;line="窑工：炉子总算可以封了。末班船还在吗？";answer="蓝棚的木阶亮着灯。窑工今晚想从那儿上岸。";key="worker"
+	elif j.letter_is_current():
 		subject=j.letter_writer if j.letter_stage==0 else j.family_letter;line="女孩：爷爷只听见了船号，还不知道爸爸回家了。";answer="这封信要上山。双灯窑有人明早顺路。";key="letter"
-	elif j.works in [1,2] or (j.harbor_bell and j.works==0 and not j.bread_loaded and not j.fruit_reserved):
+	elif j.works==2 or (not carrying_freight and (j.works==1 or (j.harbor_bell and j.works==0))):
 		subject=j.lantern_crate if j.works==2 else j.pots.potter
 		line="窑工：昨晚下船，一脚就踩进水里了。";answer="把船上的陶灯带回木阶吧。" if j.works==2 else "东岸窑口还亮着火，去听听窑工的主意。";key="lantern"
 	elif j.bread_loaded or j.fruit_reserved:
 		subject=j.fruit_crate if j.fruit_reserved else j.boat;line="双灯窑的炉火还亮着，窑工正等这趟捎货。";answer="把船靠到东岸，让晚班的人接货。";key="night_freight"
 	var eye:=Vector3(-3.25,1.6,4.25)
 	if key=="letter":eye=eye.rotated(Vector3.UP,PI)*.65
-	play(j,key,j.cam,[[subject,1.12 if key=="letter" and j.letter_stage==0 else .65,eye,line],[j.boat,1.,Vector3(3.,2.8,-6.2),answer,"接过船桨",j.boat,"rock"]])
+	if key=="lantern" and j.works==0:
+		play(j,key,j.cam,[
+			[j.quay.stair_worker,.95,Vector3(-1.7,1.5,4.1),"船夫：港钟一响，船能进来了。可你看，他端着饭，连第一级台阶都看不清。"],
+			[j.pots.potter,.95,Vector3(-3.25,1.6,4.25),"对岸双灯窑还亮着火。咱们划过去，问窑工借盏灯。","划去双灯窑"]])
+	else:
+		play(j,key,j.cam,[[subject,1.12 if key=="letter" and j.letter_stage==0 else .65,eye,line],[j.boat,1.,Vector3(3.,2.8,-6.2),answer,"接过船桨",j.boat,"rock"]])
 	if is_instance_valid(j.handover_fade):j.handover_fade.hide()
 	j.first_look=4.
 
@@ -184,9 +192,11 @@ static func spring_route(g)->void:
 	if s.step==4:
 		play(g,"orchard",g.cam,[[s.garden_worker,1.15,Vector3(3.6,1.65,4.2),"园工：这批果子，是通水以后才结的。"],[g.truck,1.,Vector3(4.,2.7,6.),"客舍近，海港远。你想让哪一边先尝到？","回到车旁"]])
 	elif s.step==0:
-		play(g,"canal",g.cam,[[s.garden_worker,1.05,Vector3(3.4,1.6,4.2).rotated(Vector3.UP,PI/3),"园工：水渠都见底了。这些树可等不到下场雨。"],[s.wheel,1.,Vector3(5.,3.7,-7.),"渠首的水轮停了，中间空着一个轴位。"],[s.loading_part,.35,Vector3(2.7,1.5,3.8).rotated(Vector3.UP,-PI/3),"渠匠：新轮毂到了。送上山去，我们就能开闸。","去接轮毂"]])
+		play(g,"canal",g.cam,[[s.garden_worker,1.05,Vector3(3.4,1.6,4.2).rotated(Vector3.UP,PI/3),"园工：水渠都见底了。这些树可等不到下场雨。"],[s.wheel,1.,Vector3(5.,3.7,-7.),"渠首的水轮停了，中间空着一个轴位。"],[s.loading_part,.35,Vector3(2.7,1.5,3.8).rotated(Vector3.UP,-PI/3),"渠匠：泉女住进了这只铜轮。劳驾，把她送到渠首去。","去接泉眼"]])
 
+	elif s.step==1:
+		play(g,"canal_cargo",g.cam,[[s.cart_part,.8,Vector3(3.1,1.6,-3.2),"泉女：劳驾，把我送去渠首。我的河自己跟得上。","出发"]])
 	else:
 		var part:Node3D=s.wheel if s.step<3 else s.garden_worker
-		var words:=["","把轮毂送到连拱下的水轮。","轮毂就位了。渠匠在等你试闸。","水已到渠尾。园工正等你开最后一道闸。"]
+		var words:=["","泉女：把我安在连拱下的水轮上吧。","轮毂就位了。渠匠在等你试闸。","水已到渠尾。园工正等你开最后一道闸。"]
 		play(g,"canal_resume_"+str(s.step),g.cam,[[part,1.,Vector3(4.,2.4,6.),words[s.step]],[g.truck,1.,Vector3(4.,2.,5.),"沿着水渠过去，就能接着干了。","继续这一程"]])

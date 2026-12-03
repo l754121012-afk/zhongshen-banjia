@@ -14,6 +14,13 @@ func test()->void:
 	var file:=ConfigFile.new();file.set_value("wishes","accepted",1<<3);file.set_value("port","day_best",55);file.set_value("port","night_best",21);file.save(OS.get_environment("OLYMPUS_TRIAL_PROFILE"))
 	start();check(base.wind_wallet==76,"migrate previous day and night records into spendable balance")
 	var start_balance:int=base.wind_wallet
+	var prep:=InputEventKey.new();prep.keycode=KEY_F1;prep.pressed=true
+	job.update_ui()
+	check("12" not in job.guide.text and not job.seal.visible,"first offer leads with the errand")
+	job._unhandled_key_input(prep)
+	check("12" in job.guide.text and job.seal.visible,"optional rental shows price and funds together")
+	job._unhandled_key_input(prep)
+	check(not job.seal.visible,"folding preparation restores the offer")
 	base.rent_hood();base.rent_hood();check(job.rented and base.wind_wallet==64,"single 12 coin rental per dispatch")
 	await finish();start();check(base.wind_wallet==64 and not job.rented,"abandoned rental stays paid and does not attach to next dispatch")
 	job.stage="drive";job.speed=6.;job.airborne=false;job.heading=-.72;job.charge=24;job.pos=Vector2(7,0);job.collector_x=[6.,54.]
@@ -38,6 +45,9 @@ func test()->void:
 	job.charge=80.;check(job.wind_units()==80,"80 opens oven")
 	job.health=29.99;job.settle_delivery();check(job.stage=="broken" and not job.assessed and base.wind_wallet==64,"broken sack rejected without paying")
 	job.retry_from_bank();check(job.health==100 and job.pos==job.Terrain.BANK and job.charge==24 and job.stage=="drive","retry returns loaded to the wind depot")
+	check(job.rope_grip.travel_left==0. and job.correction==0.,"replacement sack starts with a free strap")
+	job.cargo_shift=.4;job.speed=3.;job.catch_window=0.;job.update_truck(1./60.,0.)
+	check(job.rope_grip.available(job.cargo_shift/.68,job.speed,job.catch_window,job.correction) and job.shoe_buckle.visible,"visible sack buckle agrees with steady-offset input")
 	for pair:Array in [[30.,36],[59.99,36],[60.,15],[89.99,15],[90.,0],[100.,0]]:
 		job.health=pair[0];job.charge=79.99;job.rented=false;job.assessed=false;job.chime_taken=false;job.bell_returned=false;job.pad_tip=6;job.settle_delivery()
 		check(job.decline==pair[1] and job.signed_level==1,"condition band "+str(pair[0]))

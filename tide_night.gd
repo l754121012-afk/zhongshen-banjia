@@ -272,7 +272,13 @@ func next_harbour()->Vector2:
 func _unhandled_key_input(e:InputEvent)->void:
 	if not e is InputEventKey or not e.pressed or e.echo:return
 	match e.keycode:
-		KEY_ESCAPE:left_dock.emit(total if stage=="signed" else 0);get_viewport().set_input_as_handled()
+		KEY_ESCAPE:
+			if chart.large:
+				chart.set_large(false)
+				ui_update()
+			else:
+				left_dock.emit(total if stage=="signed" else 0)
+			get_viewport().set_input_as_handled()
 		KEY_E:use();get_viewport().set_input_as_handled()
 		KEY_Q:
 			if stage=="sail" and port>=0:manifests[port]+=1;message_left=0;ui_update()
@@ -330,6 +336,7 @@ func _physics_process(dt:float)->void:
 
 func pose(dt:float,turn:float)->void:
 	boat.position=Vector3(pos.x,0.08*sin(waves*2.5),pos.y)
+	design.update_boat_lamp(dt,speed,turn,waves)
 	boat.rotation=Vector3(-turn*speed*0.012+0.027*sin(waves*1.3),-heading,0.024*cos(waves*1.6))
 	for i in design.oars.size():design.oars[i].rotation.y=sin(waves*(1.7+absf(speed)*0.47))*(0.12+absf(speed)*0.055)*(1 if i else -1)
 	for i in design.flames.size():

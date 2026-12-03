@@ -57,12 +57,9 @@ func tick(dt:float)->void:
 				elif g.land.road_dist(g.pos)>11. or (g.speed>1. and cos(g.yaw)<-.35 and not g.old_road):
 					var path:Vector2=g.land.road(clampf(g.pos.x+12.,0.,g.END),g.old_road)
 					mark(g.land.surface(path)+Vector3.UP*.65,"回到港口方向")
-			"crane":
-				if is_instance_valid(g.rig) and g.rig.phase=="carry":
-					mark(g.rig.pad+Vector3.UP*.20,"落在软垫中央")
 			"altar":mark(g.coast.jar.global_position+Vector3.UP,"E  装回陶片" if g.close_to_ear() else "把陶片带到这里",.16)
 			"dock":mark(g.land.harbor_frame.global_position+Vector3.UP*2.5,"E  请铜匠修钟" if g.hp<30. else "E  挂上吊索")
-			"ring":mark(g.freight.global_position+Vector3.UP*.85,"E  敲响港钟",.26)
+			"ring":mark(g.freight.global_position+Vector3.UP*.85,"E  敲出旧渡的船号" if g.learned else "E  敲响港钟",.16)
 			"arrival":
 				if g.age>5. and g.age<9.8 and g.learned:mark(g.coast.daughter.global_position+Vector3.UP*1.75,"渡工的女儿",.22)
 	intensity=lerpf(intensity,spotlight,1.-exp(-dt*7.))

@@ -1,0 +1,9 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS resume with bell on truck at road centre
+MARK art frame 81 x 100.082786560059 truck (100.0828, 28.53864) cam (89.22588, 81.63268, 26.73766)
+MARK apex frame 145 x 120.143859863281 speed 7.55356847036214
+PASS driver exits the bend
+PASS both runs stay in the road corridor
+GRIP frame 100 pulled -1 offset 0.0 -> 0.0 rearmed after -1.0
+FINAL fast bend 120.0 apex 7.55356847036214 apex-slip 0.67026397363514 apex-hp 100.0 peak-slip 0.83 hp 98.45 catch-hit true first-warning 159 max-road-gap 0.05950350422633 frames 237 errors 0

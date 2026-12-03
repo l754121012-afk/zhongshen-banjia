@@ -1,6 +1,7 @@
 extends RefCounted
 # The rope can be grabbed when the load leaves its safe band.
 const EDGE:=.46
+const RECOVERY_METERS:=8.
 var travel_left:=0.
 var warned:=false
 
@@ -16,13 +17,13 @@ func tick(offset:float,speed:float,horizon:float,pull:float,meters:float)->bool:
 	return false
 
 func take()->void:
-	travel_left=8.
+	travel_left=RECOVERY_METERS
 	warned=false
 
 func hint(offset:float,speed:float,horizon:float,pull:float)->String:
 	if pull>0.:return "拉住了"
 	if available(offset,speed,horizon,pull):return "左键  拉一把"
-	if absf(offset)>=EDGE and travel_left>0.:return "绑带收紧"
+	if travel_left>0.:return "再行驶 %d 米可扶货"%ceili(travel_left)
 	return ""
 
 const WINDOW:=0.52

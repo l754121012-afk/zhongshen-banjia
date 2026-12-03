@@ -26,11 +26,12 @@ func foundation(p: Node3D, pos: Vector3, size: Vector3, col: String) -> void:
 	w.box(p,pos-Vector3(0,0.68,0),size+Vector3(0,1.1,0),"#bd8f72")
 	w.box(p,pos,size,col)
 
-func house(p: Node3D, pos: Vector3, s: float, color: String) -> void:
+func house(p: Node3D, pos: Vector3, s: float, color: String, roof_finish: Material = null, wall_finish: Material = null) -> Node3D:
 	var n: Node3D = w.group(p,pos)
 	n.scale=Vector3.ONE*s
-	w.box(n,Vector3(0,1.25,0),Vector3(2.5,2.5,2.2),color)
-	w.tile_roof(n,Vector3(0,2.78,0),2.95,2.7)
+	var wall_mesh:MeshInstance3D = w.box(n,Vector3(0,1.25,0),Vector3(2.5,2.5,2.2),color)
+	if wall_finish: wall_mesh.material_override=wall_finish
+	w.tile_roof(n,Vector3(0,2.78,0),2.95,2.7,roof_finish)
 	w.box(n,Vector3(0,0.15,0),Vector3(2.58,0.30,2.29),"#c7ad87")
 	for side in [-1,1]:
 		var wall=w.group(n,Vector3(side*1.26,1.42,0.09))
@@ -46,6 +47,7 @@ func house(p: Node3D, pos: Vector3, s: float, color: String) -> void:
 	w.window(n,Vector3(-0.48,1.5,1.11),0.59,0.68)
 	w.box(n,Vector3(0.58,0.62,1.14),Vector3(0.65,1.24,0.12),W.TEAL)
 	w.box(n,Vector3(0.83,3.01,-0.47),Vector3(0.36,1.1,0.43),W.CREAM)
+	return n
 
 func backdrop(p: Node3D) -> void:
 	var water=w.box(p,Vector3(0,-3.75,-8),Vector3(260,0.3,180),"#78b8bd")

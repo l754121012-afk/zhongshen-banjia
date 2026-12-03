@@ -14,6 +14,7 @@ var pos:=Vector2(1.0,2.0)
 var heading:=0.0
 var chassis:=preload("res://road_chassis.gd").new()
 var wheel_traces:=preload("res://zephyr_wheels.gd").new()
+var lodge_light:=preload("res://lodge_road_light.gd").new()
 var speed:=0.0
 var pitch:=0.0
 var roll:=0.0
@@ -64,6 +65,11 @@ var delivered_at:=Vector2.ZERO
 var view_blend:=1.0
 var walked:=0.0
 var title:=Label.new()
+var road_paper:=StyleBoxFlat.new()
+var receipt_on_paper:=false
+var caption_style:StyleBox
+var ordinary_title:StyleBox
+var lodge_header:=false
 var info:=Label.new()
 var controls:=Label.new()
 var traffic:=preload("res://cape_traffic.gd").new()
@@ -127,6 +133,7 @@ var bread_heading:=PI
 var market_open:=false
 var market_bonus:=0
 var laurel_carried:=false
+var last_breakfast_laurel:=false
 var laurel_income:=0
 var resume_signed_after_bread:=false
 var delivery_message:=""
@@ -137,7 +144,10 @@ var move_pay:=0
 var hot_pay:=0
 var office:=preload("res://freight_office.gd").new()
 var bread_case:Node3D
+var fallback_table:Node3D
 var inn_table:Node3D
+var inn_potter:Node3D
+var potter_bowl_served:=false
 var bread_waiting:=false
 var bread_shipments:=0
 var port_return:=preload("res://zephyr_port.gd").new()
@@ -166,6 +176,8 @@ var hook_focus:=Vector3.ZERO
 var bumps:=0
 var elapsed:=0.0
 
+var travel_ui:=preload("res://travel_ui.gd").new()
+var free_look:=preload("res://free_look.gd").new()
 var profile_path:=""
 
 func postmark_file()->String:
@@ -184,6 +196,8 @@ func read_postmarks()->void:
 	if profile.load(postmark_file())!=OK:return
 	bell_blessed=profile.get_value("bell","blessed",false);bell_letter=clampi(profile.get_value("bell","letter",0),0,2)
 	bell_record=profile.get_value("bell","run",{});bell_done=profile.get_value("bell","done",false);bell_padding=profile.get_value("bell","padding",false);bell_song=profile.get_value("bell","song",false)
+	var tracking=profile.get_value("travel","tracked",{})
+	if tracking is Dictionary:travel_ui.selection=tracking
 	spring.load_state(profile)
 	day_best=maxi(0,int(profile.get_value("port","day_best",0)));night_best=maxi(0,int(profile.get_value("port","night_best",0)))
 	north_beacon=bool(profile.get_value("port","north_beacon",false));diver_lamp=bool(profile.get_value("port","diver_lamp",false))
@@ -215,11 +229,13 @@ func read_postmarks()->void:
 	freight_route=clampi(int(profile.get_value("line","freight_route",2 if bread_waiting else 0)),0,3)
 	bread_checkpoint=profile.get_value("line","road_position",WIND_DOCK-Vector2(2.5,0))
 	bread_heading=float(profile.get_value("line","road_heading",PI))
+	last_breakfast_laurel=bool(profile.get_value("line","last_breakfast_laurel",false))
 	laurel_carried=bool(profile.get_value("line","laurel_carried",false)) and freight_route==3
 	laurel_income=int(profile.get_value("line","laurel_income",0))
 	market_open=bool(profile.get_value("line","market_open",false))
 	market_bonus=int(profile.get_value("line","market_bonus",0))
 	inn_runs=int(profile.get_value("line","inn_runs",0))
+	potter_bowl_served=bool(profile.get_value("line","potter_bowl_served",false))
 	move_pay=int(profile.get_value("line","move_pay",0))
 	hot_pay=int(profile.get_value("line","hot_pay",0))
 	wind_bell=bool(profile.get_value("westwind","bell",false))
@@ -273,6 +289,7 @@ func file_postmarks()->void:
 	profile.set_value("bell","run",bell_record);profile.set_value("bell","done",bell_done);profile.set_value("bell","padding",bell_padding);profile.set_value("bell","song",bell_song)
 	profile.set_value("wishes","accepted",known_jobs)
 	profile.set_value("wishes","wine_delivered",wine_delivered)
+	profile.set_value("travel","tracked",travel_ui.selection)
 	spring.save_state(profile)
 	profile.set_value("port","day_best",day_best);profile.set_value("port","night_best",night_best)
 	profile.set_value("port","north_beacon",north_beacon);profile.set_value("port","diver_lamp",diver_lamp)
@@ -305,10 +322,12 @@ func file_postmarks()->void:
 	profile.set_value("line","hearth_moved",hearth_moved)
 	profile.set_value("line","freight_route",freight_route)
 	profile.set_value("line","laurel_carried",laurel_carried)
+	profile.set_value("line","last_breakfast_laurel",last_breakfast_laurel)
 	profile.set_value("line","laurel_income",laurel_income)
 	profile.set_value("line","market_open",market_open)
 	profile.set_value("line","market_bonus",market_bonus)
 	profile.set_value("line","inn_runs",inn_runs)
+	profile.set_value("line","potter_bowl_served",potter_bowl_served)
 	if freight_route==3:
 		bread_checkpoint=spring.previous_pos if spring.active else pos;bread_heading=spring.previous_yaw if spring.active else heading
 		profile.set_value("line","road_position",bread_checkpoint)
@@ -318,27 +337,32 @@ func file_postmarks()->void:
 	var err:=profile.save(postmark_file())
 	if err!=OK:push_warning("港务纪录未写入磁盘，本班成绩仍然有效")
 
+func returning_to_lodge()->bool:
+	return bread_waiting and freight_route==3 and lamp_worker_home and not worker_ticket and grain_status==0 and lamp_step==3
+
 func open_board()->void:
 	if not is_instance_valid(dock_order) and stage in ["pickup","signed"] and not is_instance_valid(porter):
 		var next:="第一声港钟"
 		if bell_done:
 			next="去蓝棚木阶"
-			if grain_status==2:next="去晨班看看新到的粮食"
+			if grain_status==2 and not worker_ticket:next="去晨班看看新到的粮食"
 			elif grain_status==1:next="接着领粮驳进港"
 			elif worker_ticket:next="送船上的窑工回家"
+			elif returning_to_lodge():next="接着给月桂客舍送早餐"
 			elif lamp_worker_home:next="回木阶接下一班"
 			elif lamp_step==3:next="去双灯窑接晚班窑工"
 			elif lamp_step==2:next="把船上的陶灯送回木阶"
 			elif lamp_step==1:next="去双灯窑取陶灯"
 			elif bell_song:next=["去木阶见渡工的女儿","接着送船上的家书","看看窑工烧的灯"][bell_letter]
-		board.present(known_jobs,bell_done,next)
+		board.present(known_jobs,bell_done,next,next_wish()>=0)
 
 const ArrivalFilm=preload("res://arrival_film.gd")
 var arrival_history:Dictionary={}
 
 func road_arrival()->bool:
 	if stage!="pickup" or not is_instance_valid(freight):return false
-	if bread_waiting and freight_route in [1,3]:
+	if bread_waiting and freight_route==3:return false
+	if bread_waiting and freight_route==1:
 		return ArrivalFilm.play(self,"road_bread",cam,[
 			[bread_sites[0],1.,Vector3(3.,1.6,4.2),"伊娅：客舍的早饭，就指着这篮刚出炉的面包。"],
 			[truck,1.1,Vector3(-4.,2.6,5.8),"从东岸码头接货。一路把面包送到月桂客舍。","接下公路班"]])
@@ -354,7 +378,8 @@ func book_select(index:int)->void:
 	if not knows(index) and not (index==8 and bell_done):return
 	board.hide()
 	if index==8 and bell_done:
-		if grain_status==2 and not worker_ticket:open_tide_dock(false,true)
+		if returning_to_lodge():office_action(4)
+		elif grain_status==2 and not worker_ticket:open_tide_dock(false,true)
 		else:open_tide_dock(true,true,true)
 	elif index==7:open_bell()
 	elif index==6:
@@ -410,6 +435,7 @@ func _ready()->void:
 	sun.directional_shadow_max_distance=104
 	add_child(sun)
 	add_child(land)
+	add_child(lodge_light);lodge_light.build(sun,env.environment,land)
 	add_child(traffic)
 	traffic.build(land)
 	var harbour:=preload("res://bay_harbour.gd").new()
@@ -420,14 +446,21 @@ func _ready()->void:
 	add_child(audio)
 	audio.set_scene("yard")
 	road_quay=preload("res://lamp_quay.gd").new();add_child(road_quay);road_quay.position=land.surface(WIND_DOCK+Vector2(-1,5));road_quay.oven_installed=hearth_moved;road_quay.build(lamp_step==3);road_quay.visible=lamp_step==3
-	if lamp_worker_home:road_quay.seat_regular()
+	if worker_runs>0:
+		welcome_inn_potter()
+		inn_potter.worker.visible=not worker_ticket
 	if grain_status==2:road_quay.grain_received()
 	if table_inn and table_crew:road_quay.set_feast()
 	truck=art.truck(self)
 	wheel_traces.build(self)
-	bread_case=make_bread(truck,Vector3(-2.22,1.15,.66));bread_case.visible=bread_waiting and freight_route==3
-	inn_table=make_bread(self,land.surface(Map.LODGE+Vector2(.8,2.4))+Vector3.UP*.87);inn_table.visible=inn_runs>0 or table_inn
-	art.box(self,inn_table.position-Vector3.UP*.13,Vector3(1.5,.17,.98),Art.WOOD)
+	bread_case=preload("res://inn_breakfast_basket.gd").make(truck,Vector3(-2.22,1.081,.66),laurel_carried);bread_case.visible=bread_waiting and freight_route==3
+	inn_table=preload("res://inn_breakfast_basket.gd").make(self,land.surface(Map.LODGE+Vector2(.8,2.4))+Vector3.UP*.87,last_breakfast_laurel);inn_table.visible=inn_runs>0 or table_inn
+	if not is_instance_valid(inn_potter):
+		fallback_table=art.group(self,inn_table.position-Vector3.UP*.87)
+		art.box(fallback_table,Vector3.UP*.773,Vector3(1.5,.18,.98),Art.WOOD)
+		for x:float in [-.60,.60]:
+			for z:float in [-.35,.35]:
+				art.box(fallback_table,Vector3(x,.344,z),Vector3(.095,.69,.095),Art.WOOD)
 	catch_strap=art.group(truck)
 	art.beam(catch_strap,Vector3(-0.62,-0.28,0),Vector3(0,0.26,0),0.052,Art.GOLD)
 	art.beam(catch_strap,Vector3(0,0.26,0),Vector3(0.62,-0.28,0),0.052,Art.GOLD)
@@ -461,7 +494,11 @@ func _ready()->void:
 	update_pose(1)
 	update_ui()
 	update_stations()
-	if not FileAccess.file_exists(postmark_file()) or not bell_record.is_empty():call_deferred("open_bell")
+	add_child(free_look);add_child(travel_ui);travel_ui.setup(self,free_look)
+	if OS.get_cmdline_user_args().has("--spring-river-trial") and knows(6):call_deferred("book_select",6)
+	elif OS.get_cmdline_user_args().has("--lodge-breakfast") and returning_to_lodge():call_deferred("book_select",8)
+	elif OS.get_cmdline_user_args().has("--blue-quay-crossing") and bell_done:call_deferred("book_select",8)
+	elif not FileAccess.file_exists(postmark_file()) or not bell_record.is_empty():call_deferred("open_bell")
 
 func build_ui()->void:
 	var layer:=CanvasLayer.new()
@@ -501,8 +538,19 @@ func build_ui()->void:
 	layer.add_child(port_caption);port_caption.position=Vector2(260,543);port_caption.custom_minimum_size.x=760
 	port_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;port_caption.add_theme_font_override("font",typeface);port_caption.add_theme_font_size_override("font_size",20)
 	var back:=StyleBoxFlat.new();back.bg_color=Color("#193941ed");back.set_corner_radius_all(6);back.content_margin_top=9;back.content_margin_bottom=9
-	port_caption.add_theme_stylebox_override("normal",back);port_caption.hide()
+	port_caption.add_theme_stylebox_override("normal",back);caption_style=back;port_caption.hide()
 	receipt.hide()
+	ordinary_title=title.get_theme_stylebox("normal")
+	road_paper.bg_color=Color("#f6e8c9f4")
+	road_paper.border_width_left=5
+	road_paper.border_width_bottom=2
+	road_paper.border_color=Color("#aa7548")
+	road_paper.content_margin_left=14
+	road_paper.content_margin_right=17
+	road_paper.content_margin_top=6
+	road_paper.content_margin_bottom=7
+	road_paper.shadow_size=3
+	road_paper.shadow_color=Color("#28302a44")
 	title.position=Vector2(24,20)
 	info.position=Vector2(24,76)
 	controls.position=Vector2(24,651)
@@ -549,6 +597,11 @@ func in_reach(at:Vector2)->bool:
 
 func update_stations()->void:
 	for j in bread_sites.size():
+		# At the lodge the open breakfast table and residents are the landmark.
+		# The close-range action and voluntary T pointer remain available.
+		if j==2 and lamp_worker_home:
+			bread_sites[j].hide()
+			continue
 		bread_sites[j].visible=bread_waiting and stage=="pickup" and ((j==0 and freight_route==1) or (j>0 and freight_route==3 and (j!=1 or not laurel_carried)))
 	var active:=stage in ["pickup","drive"]
 	var ready:=active and in_reach(target()) and absf(speed)<=0.65 and not airborne
@@ -566,6 +619,7 @@ func update_stations()->void:
 			show_it=at==WIND_SOURCE if stage in ["pickup","loading","porter_load"] else at==WIND_DOCK
 		if stage in ["porter_load","porter_drop","crane"]: show_it=false
 		if freight_route in [1,3] and stage=="pickup":show_it=false
+		if is_instance_valid(inn_potter) and inn_potter.service_view>=0. and not inn_potter.driver_left:show_it=false
 		station.site.visible=show_it
 		if not show_it: continue
 		station.beacon.visible=pos.distance_to(at)<38
@@ -699,6 +753,7 @@ func retry_delivery()->void:
 	landing_note=""
 	receipt.hide()
 	brace_time=0
+	rope_grip=Catch.new()
 	reset_slip()
 	stage="drive"
 	audio.set_scene("road")
@@ -744,17 +799,22 @@ func update_shift_receipt()->void:
 func interact()->void:
 	if bread_waiting and stage in ["drive","pickup","signed"] and absf(speed)<1.8 and not is_instance_valid(porter):
 		if freight_route==1 and pos.distance_to(WIND_DOCK)<6.0:
-			freight_route=3;bread_case.show();delivery_message="面包已上车　·　沿海岸返回月桂客舍";delivery_time=2.4
+			freight_route=3;bread_case.get_node("LaurelSprig").visible=laurel_carried;bread_case.show();delivery_message="面包已上车　·　沿海岸返回月桂客舍";delivery_time=2.4
 			file_postmarks();audio.play_cue("load");return
 		if freight_route==3 and not laurel_carried and pos.distance_to(Map.GROVE)<4.8:
-			laurel_carried=true;delivery_message="月桂叶已包好　·　客舍加付 2 枚";delivery_time=3.2
+			laurel_carried=true;bread_case.get_node("LaurelSprig").show();delivery_message="月桂叶已包好　·　客舍加付 2 枚";delivery_time=3.2
 			file_postmarks();audio.play_cue("load");return
 		if freight_route==3 and pos.distance_to(Map.LODGE)<6.0:
-			delivery_message="客舍早餐已签收　+%d 枚　·　P 打开委托簿"%((8 if laurel_carried else 6)+(2 if market_open else 0)+(3 if table_inn else 0));delivery_time=5.
+			delivery_message="客舍早餐已签收　+%d 枚"%((8 if laurel_carried else 6)+(2 if market_open else 0)+(3 if table_inn else 0));delivery_time=5.
+			last_breakfast_laurel=laurel_carried
+			inn_table.get_node("LaurelSprig").visible=last_breakfast_laurel
 			if laurel_carried:laurel_income+=2;wind_wallet+=2;laurel_carried=false
 			freight_route=0;bread_waiting=false;inn_runs+=1;wind_wallet+=6
 			if table_inn:inn_regular_pay+=3;wind_wallet+=3
 			if market_open:market_bonus+=2;wind_wallet+=2
+			if is_instance_valid(inn_potter) and inn_potter.worker.visible and not potter_bowl_served:
+				potter_bowl_served=true
+				inn_potter.serve(inn_table)
 			bread_case.hide();inn_table.show();file_postmarks();audio.play_cue("win")
 			if resume_signed_after_bread:
 				resume_signed_after_bread=false;stage="signed";update_shift_receipt();receipt.show()
@@ -836,12 +896,6 @@ func _input(event:InputEvent)->void:
 		load_velocity.y=0
 		brace_travel=BRACE_DISTANCE
 		audio.play_cue("grab")
-
-func make_bread(n:Node3D,p:Vector3)->Node3D:
-	var basket:=art.group(n,p)
-	art.cyl(basket,Vector3.UP*.2,.35,.47,.41,"#a67948")
-	for i in 4:art.ball(basket,Vector3((i%2-.5)*.32,.43,(i/2-.5)*.29),Vector3(.44,.25,.32),"#dba459",true)
-	return basket
 
 func chartered()->bool:
 	return market_open and inn_runs>0 and bread_shipments>0
@@ -977,10 +1031,19 @@ func order_quay_mirror()->void:
 
 func record_worker_ticket()->void:
 	if worker_ticket:return
+	if is_instance_valid(inn_potter):inn_potter.worker.hide()
 	worker_ticket=true;file_postmarks()
+func welcome_inn_potter()->void:
+	if is_instance_valid(inn_potter):
+		inn_potter.worker.show();inn_potter.armed=true;inn_potter.greeting=-1.
+		return
+	inn_potter=preload("res://inn_potter.gd").new()
+	if is_instance_valid(fallback_table):fallback_table.hide()
+	land.add_child(inn_potter);inn_potter.build(land)
+	if potter_bowl_served:inn_potter.set_place()
 func record_worker_home()->void:
 	if not worker_ticket:return
-	worker_ticket=false;lamp_worker_home=true;worker_runs+=1;wind_wallet+=8;road_quay.seat_regular();file_postmarks()
+	worker_ticket=false;lamp_worker_home=true;worker_runs+=1;wind_wallet+=8;welcome_inn_potter();file_postmarks()
 	if is_instance_valid(dock_order):dock_order.available_funds=wind_wallet
 func lamp_road_shift()->void:
 	fade_quay_crossing()
@@ -1191,7 +1254,8 @@ func drive(dt:float,throttle:float,steer:float)->void:
 	var bank:=land.ground(pos+side*0.5)-land.ground(pos-side*0.5)
 	var old:=speed
 	var prev_yaw:=heading
-	var loose:=smoothstep(2.8,6.2,absf(pos.y-land.path_z(pos.x)))
+	var road_distance:=land.lane_distance(pos)
+	var loose:=smoothstep(2.8,6.2,road_distance)
 	speed=chassis.accelerate(dt,speed,throttle,9.8,3.8,incline,loose)
 	var yaw:=heading-chassis.steer(dt,steer,speed)*dt*(1.25 if not airborne else .46)
 	var motion:=chassis.roll(dt,Vector2(cos(yaw),-sin(yaw)),speed,loose,airborne)*dt
@@ -1227,10 +1291,10 @@ func drive(dt:float,throttle:float,steer:float)->void:
 	lean+=lean_v*dt
 	lean=clampf(lean,-0.49,0.49)
 	if stage=="drive":
-		var roughness:=smoothstep(1.9,6.0,absf(pos.y-land.path_z(pos.x)))*smoothstep(8,14,pos.x)*(1.0-smoothstep(35,43,pos.x))
+		var roughness:=smoothstep(1.9,6.0,road_distance)*smoothstep(8,14,pos.x)*(1.0-smoothstep(35,43,pos.x))
 		if pos.x>146 and pos.x<160 and pos.y>5.5: roughness=0.92
 		if pos.x>42 and pos.x<142:
-			roughness=smoothstep(1.8,5.2,absf(pos.y-land.path_z(pos.x)))
+			roughness=smoothstep(1.8,5.2,road_distance)
 		var exposure:=smoothstep(77,85,pos.x)*(1-smoothstep(108,117,pos.x))*smoothstep(-5,4,pos.y)
 		var crosswind:=exposure*(3.8+2.8*sin(clock*2.1))*clampf(absf(speed)/5,0,1)
 		var shake:=roughness*sin(pos.x*2.8+pos.y)*clampf(absf(speed)/8.2,0.0,1.3)
@@ -1264,7 +1328,10 @@ func drive(dt:float,throttle:float,steer:float)->void:
 		if rope_grip.tick(load_offset.y/RAIL.y,speed,catch_left,brace_time,before.distance_to(pos)):audio.play_cue("buckle")
 		freight.rotation.x=-lean*0.48
 		freight.rotation.z=lerpf(freight.rotation.z,clampf((speed-old)*0.24,-0.12,0.12),minf(1,dt*10))
-	wheel_traces.update(dt,before.distance_to(pos),2 if loose>.5 else (1 if chassis.slip>.68 else 0))
+	var trail_surface:=2 if loose>.5 else (1 if chassis.slip>.68 else 0)
+	if absf(pos.x-Map.LODGE.x)<4.9 and absf(pos.y-Map.LODGE.y)<2.9:
+		trail_surface=3
+	wheel_traces.update(dt,before.distance_to(pos),trail_surface)
 	for wheel in get_tree().get_nodes_in_group("wheels"): wheel.rotation.z-=speed*dt*1.3
 
 func warn_damage(reason:String,loss:float)->void:
@@ -1354,6 +1421,8 @@ func update_pose(dt:float)->void:
 	var previous_pose:=cam.transform
 	truck.position=Vector3(pos.x,altitude+0.08,pos.y)
 	truck.rotation=Vector3(roll,heading,pitch)
+	var lodge_approach:bool=stage in ["pickup","drive"] and not spring.active
+	lodge_light.follow(dt,truck,lodge_approach,airborne)
 	camera_yaw=lerp_angle(camera_yaw,heading,minf(1,dt*3.5))
 	var ahead:=Vector3(cos(camera_yaw),0,-sin(camera_yaw))
 	var focus:=Vector3(pos.x,land.ground(pos)+0.9,pos.y)
@@ -1370,6 +1439,13 @@ func update_pose(dt:float)->void:
 		var dock_look:=truck.position+Vector3(-.8,1.05,0)
 		cam.position=cam.position.lerp(dock_look+Vector3(2.7,9.6,9.5),quay_weight)
 		look=look.lerp(dock_look,quay_weight)
+	if bakery_run and view_blend<.01:
+		var approach:=1.-smoothstep(27.,42.,pos.distance_to(land.LODGE))
+		# The delivery van stays low in the frame, with the bend and skyline above the bed.
+		var bend_view:=smoothstep(5.,10.,pos.x)*(1.-smoothstep(14.,20.,pos.x))
+		var lane_camera:=focus-ahead*9.8+flank*lerpf(-1.15,.72,bend_view)+Vector3.UP*lerpf(4.35,5.95,bend_view)
+		cam.position=cam.position.lerp(lane_camera,approach)
+		look=look.lerp(focus+ahead*6.8-flank*2.20+Vector3.UP*.42,approach)
 	var mode:="road"
 	if is_instance_valid(porter) or stage in ["loading","unloading"]:
 		mode="porter"
@@ -1398,6 +1474,7 @@ func update_pose(dt:float)->void:
 		cam.transform=shot_from.interpolate_with(cam.transform,smoothstep(0,1,shot_blend))
 
 	if is_instance_valid(porter): porter.cutaway.update(cam,porter.courier)
+	if is_instance_valid(inn_potter) and inn_potter.worker.visible:inn_potter.frame_service(cam,dt,speed)
 
 func update_ui()->void:
 	wear.update(freight,"sack" if wind_job else ("couch" if returning else "wine"),health)
@@ -1419,10 +1496,42 @@ func update_ui()->void:
 	var state:=""
 	info.visible=stage in ["pickup","drive"]
 	tag.hide()
+	var serving:bool=is_instance_valid(inn_potter) and inn_potter.service_view>=0. and not inn_potter.driver_left
+	var breakfast_route:=returning_to_lodge()
+	var breakfast_near:=breakfast_route and pos.distance_to(Map.LODGE)<22.
+	if breakfast_route!=lodge_header:
+		lodge_header=breakfast_route
+		title.add_theme_stylebox_override("normal",road_paper if lodge_header else ordinary_title)
+		title.add_theme_color_override("font_color",Color("#374a43") if lodge_header else Color("#fff3d8"))
+		book_button.position=Vector2(1100,21) if lodge_header else Vector2(1027,109)
+		book_button.size=Vector2(156,35) if lodge_header else Vector2(229,39)
+	title.visible=not serving
+	controls.visible=not serving and not breakfast_near and (not breakfast_route or absf(speed)<.35)
+	if receipt_on_paper!=serving:
+		receipt_on_paper=serving
+		port_caption.add_theme_stylebox_override("normal",road_paper if serving else caption_style)
+		port_caption.add_theme_color_override("font_color",Color("#344c44") if serving else Color.WHITE)
+		port_caption.position.y=20. if serving else 543.
+	if serving or breakfast_near:
+		port_caption.custom_minimum_size.x=0.
+		port_caption.reset_size()
+		port_caption.position.x=24. if serving else (get_viewport().get_visible_rect().size.x-port_caption.size.x)*.5
+	else:
+		port_caption.custom_minimum_size.x=760.
+		port_caption.position.x=260.
+	if serving:
+		info.hide()
+		book_button.hide()
+		return
+	if breakfast_route:
+		info.hide()
+		controls.text="W S 驾驶　 A D 转向　 E 停车交接"
+		title.text="送早餐到月桂客舍"
+		return
 	if bread_waiting and freight_route in [1,3] and stage=="pickup":
 		title.text="月桂客舍早餐　/　"+zone
 		var stop:=WIND_DOCK if freight_route==1 else Map.LODGE
-		info.text=("东岸码头取货" if freight_route==1 else "月桂客舍")+"　·　"+bearing_hint(stop)
+		info.text="取东岸面包" if freight_route==1 else "给客舍送早餐"
 		controls.text="W S 驾驶　 A D 转向　 E 停车交接　 P 委托簿"
 		return
 	match stage:
@@ -1431,7 +1540,7 @@ func update_ui()->void:
 			var place:="神庙等着上酒，先去酒庄接货" if stage=="pickup" else ("侧院交酒" if at==Map.SIDE else "正阶交酒")
 			if returning: place="集市取榻" if stage=="pickup" else "月桂客舍"
 			if wind_job: place="客舍取风" if stage=="pickup" else "西风灯塔"
-			info.text=place+" · "+bearing_hint(at) if stage=="pickup" or rear().distance_to(at)<24 else ("回程到月桂客舍，途中可在静风亭歇脚" if returning else "送往红顶神庙 · 正阶或侧院签收")
+			info.text=place if stage=="pickup" or rear().distance_to(at)<24 else ("回程到月桂客舍，途中可在静风亭歇脚" if returning else "送往红顶神庙 · 正阶或侧院签收")
 			if wind_job and stage=="drive" and rear().distance_to(at)>=24: info.text="前往灯塔 · 石堤金门内借风可赚 22 枚，消耗 15 点余风"
 			if stage=="drive":
 				state=load_state()
@@ -1464,6 +1573,7 @@ func _physics_process(dt:float)->void:
 	if office.visible or board.visible:return
 	clock+=dt
 	traffic.tick(self,dt)
+	if is_instance_valid(inn_potter) and inn_potter.worker.visible:inn_potter.pose(dt,pos)
 	impact_time=maxf(0,impact_time-dt)
 	if (spring.active and not spring.testing and spring.transfer<=0. and spring.turnaround<=0. and not spring.chart.visible) or (not spring.active and stage in ["pickup","drive"]):
 		var gas:=float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))-float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
@@ -1504,6 +1614,7 @@ func _physics_process(dt:float)->void:
 				freight.position=Vector3(-0.9,1.10,0)
 				freight.rotation=Vector3(0,PI/2,0)
 				brace_time=0
+				rope_grip=Catch.new()
 				reset_slip()
 				departure=pos
 				departure_heading=heading

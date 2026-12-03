@@ -15,4 +15,5 @@ func run()->void:
 			"passenger":ok=boat.worker_signed and boat.worker_aboard and boat.worker.visible and boat.pos.distance_to(boat.PORTS[3])<4.
 			"mirror":ok=town.worker_runs==2 and town.quay_mirror and boat.mirror_built and boat.pilots.reflector!=null
 	print("COLD ",mode," ",ok," / ",label," / wallet ",town.wind_wallet)
+	if is_instance_valid(boat):boat.queue_free()
 	town.queue_free();await process_frame;await create_timer(.25).timeout;quit(0 if ok else 1)

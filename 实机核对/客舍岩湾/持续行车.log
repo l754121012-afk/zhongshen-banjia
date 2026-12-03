@@ -1,0 +1,8 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+SAMPLE passes=11 x=19.7937240600586 speed=-3.8 nodes=8672.0
+SAMPLE passes=23 x=22.1485595703125 speed=4.17587716835342 nodes=8672.0
+SAMPLE passes=35 x=24.8200569152832 speed=-0.00833333333333 nodes=8672.0
+SAMPLE passes=46 x=19.2298412322998 speed=-3.77662701933268 nodes=8672.0
+SOAK seconds=300.016 shuttle returns=58 x=17.571216583252..24.862434387207 peak speed=6.69635194213561 node delta=0 PASS=true

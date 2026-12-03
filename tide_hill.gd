@@ -180,6 +180,7 @@ func begin(truck:Node3D,lens:Node3D,is_heavy:bool)->void:
 func reset_drive(full:bool)->void:
 	pos=xz(START);altitude=START.y;speed=0;heading=0;view_heading=0
 	lateral=0;tilt=0;tilt_speed=0;inside_bridge=false;on_summit=false;nearest_lane=0
+	rope_grip=Catch.new()
 	slide_side=0;catch_left=0;brace_left=0;bump_lock=0
 	rail_struck=false
 	if full:

@@ -48,9 +48,19 @@ func build()->void:
 	a.ball(cook,Vector3(0,1.78,0),Vector3(.76,.39,.70),"#e4dcc2",true)
 	little_bell=preload("res://zephyr_route.gd").bell_shape(self)
 	little_bell.position=Vector3(1.83,3.06,-1.93)
-	notice.font=preload("res://harbour_fonts.gd").body();notice.font_size=29;notice.pixel_size=.012
-	notice.billboard=BaseMaterial3D.BILLBOARD_ENABLED;notice.outline_size=8;notice.modulate=Color("#f7e0a5")
-	add_child(notice);notice.position=Vector3(.28,4.89,-.26)
+	# The station name and its current trade live over the hatch. Nearby drivers
+	# can read it from the road without a rooftop marker hanging over the inn.
+	var sign:=a.group(self,Vector3(.29,3.10,-1.78))
+	a.box(sign,Vector3.ZERO,Vector3(3.42,.42,.10),"#79624c")
+	a.box(sign,Vector3(0,0,-.058),Vector3(3.32,.345,.028),"#345e5e")
+	notice.font=preload("res://harbour_fonts.gd").body()
+	notice.font_size=32
+	notice.pixel_size=.0070
+	notice.outline_size=0
+	notice.modulate=Color("#f0dab3")
+	sign.add_child(notice)
+	notice.position=Vector3(0,0,-.078)
+	notice.rotation.y=PI
 func apply(next:int,chime:bool)->void:
 	level=next;bell_found=chime;tray.visible=level==2
 	curtain.scale.y=1.0 if level==2 else .20

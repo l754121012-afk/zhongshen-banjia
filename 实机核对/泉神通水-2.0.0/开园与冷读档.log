@@ -1,0 +1,38 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+Movie Maker mode enabled, recording movie in 1152×648 @ 24 FPS...
+PASS continued at west canal head after water released
+PASS T locates the orchard gate: 打开月桂园水闸　81 米
+PASS steer to (110.0, 19.0) actual (111.0834, 19.22918)
+PASS steer to (104.0, 5.0) actual (104.3881, 6.083113)
+PASS steer to (102.0, -3.0) actual (102.3212, -1.883756)
+PASS steer to (96.0, -9.63648) actual (96.86629, -8.774493)
+PASS steer to (90.0, -8.81319) actual (90.92086, -9.359515)
+PASS steer to (84.0, -3.801758) actual (84.82754, -4.52923)
+PASS steer to (78.0, 2.746024) actual (78.73818, 1.897734)
+PASS steer to (72.0, 8.196413) actual (72.76327, 7.41831)
+PASS steer to (66.0, 9.943936) actual (67.13999, 9.667374)
+PASS steer to (60.0, 7.704448) actual (61.11339, 8.257483)
+PASS steer to (54.0, 3.640192) actual (55.01493, 4.297814)
+PASS steer to (48.0, -0.258176) actual (49.07136, 0.380825)
+PASS steer to (42.0, -2.0) actual (43.06293, -1.738874)
+PASS steer to (36.0, 7.0) actual (36.47472, 5.885985)
+PASS no impact driving from head to garden
+PASS garden work prompt: E 打开园闸
+MARK garden 739 position (36.25111, 6.388984)
+PASS garden opening gives exactly 24
+PASS loaded a six-basket batch
+PASS repeated E does not duplicate public freight
+MARK load 890
+PASS reopening preserves shipment and single reward
+PASS reopened garden blooms are mature
+PASS last orchard crown fully mature on reload
+FINAL detour errors 0
+--------------------------------------------------------------------------------
+Done recording movie at path: C:\Users\李泽文\Documents\Codex\2026-11-29\solo-game-development-c-users-codex-2\work\泉神通水2\qa\release-orchard/take.avi
+902 frames at 24 FPS (movie length: 00:00:37:14), recorded in 00:00:59 (62% of real-time speed).
+CPU render time: 3.76 seconds (average: 4.17 ms/frame)
+GPU render time: 4.89 seconds (average: 5.42 ms/frame)
+Encoding time: 12.27 seconds (average: 13.61 ms/frame)
+--------------------------------------------------------------------------------

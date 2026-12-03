@@ -1,0 +1,26 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS separate profile
+PASS no invitation to read an empty noticeboard
+PASS without taking the optional letter the kiln still offers a conversation
+PASS potter starts speaking before offering the accept key
+PASS early repeat does not load the lamp
+PASS accept appears when the potter can pass the lamp
+PASS shown key loads the lamp
+PASS loaded lamp stays the sailing objective on the family-letter route
+PASS berthing with the lamp starts unloading without taking the optional letter
+PASS worker answers the conch and the chart marks the kiln even with an unclaimed letter
+PASS fast approach asks for braking
+PASS fast approach cannot board the worker
+PASS slow approach offers the passenger
+PASS fruit delivery prompt wins when both crew and crates are at the kiln
+PASS displayed fruit delivery unloads the crated fruit
+PASS boarding remains available after unloading
+PASS chart opened
+PASS escape closes the chart and preserves the current crossing
+PASS continuation names the actual passenger before breakfast
+PASS cold continuation shows the correct opening for lantern
+PASS cold continuation shows the correct opening for letter
+PASS cold continuation shows the correct opening for worker
+PASS cold continuation shows the correct opening for grain
+QUAY QUALITY ERRORS 0

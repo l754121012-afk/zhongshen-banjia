@@ -32,13 +32,45 @@ func skip(host)->void:
 func boot()->void:
 	town=load("res://vineyard.tscn").instantiate();root.add_child(town)
 	await process_frame;await process_frame
+func walk_cell(dock,code:Key)->void:
+	var key:=InputEventKey.new()
+	key.keycode=code
+	key.physical_keycode=code
+	key.pressed=true
+	Input.parse_input_event(key);Input.flush_buffered_events()
+	dock._physics_process(1./60.)
+	key=key.duplicate();key.pressed=false
+	Input.parse_input_event(key);Input.flush_buffered_events()
+	for frame in 65:dock._physics_process(1./60.)
 func run()->void:
-	var seed:=ConfigFile.new();seed.set_value("bell","done",true);seed.save(OS.get_environment("OLYMPUS_TRIAL_PROFILE"))
+	var trial_path := OS.get_environment("OLYMPUS_TRIAL_PROFILE")
+	if trial_path.is_empty():
+		push_error("Set OLYMPUS_TRIAL_PROFILE to a disposable save before running this test.")
+		quit(1)
+		return
+	var seed := ConfigFile.new()
+	seed.set_value("bell","done",true)
+	if seed.save(trial_path) != OK:
+		push_error("Cannot write the disposable save.")
+		quit(1)
+		return
 	await boot()
+	check(town.postmark_file()==trial_path,"initialized profile is isolated")
+	if town.postmark_file()!=trial_path:
+		quit(1)
+		return
 	check(town.board.visible and town.board.rows.filter(func(b):return b.visible).size()==2,"a bell delivery reveals only bell and night passage")
 	tap(KEY_V);check(town.board.visible and town.dock_order==null,"hidden shortcut cannot enter wind route")
 	await shot("01-log")
 	tap(KEY_ENTER);await process_frame;boat=town.dock_order
+	var arrival=boat.get_node_or_null("ArrivalFilm")
+	check(is_instance_valid(arrival) and arrival.beats[0][0]==boat.quay.stair_worker and arrival.beats[1][0]==boat.pots.potter,"night handoff shows the unlit steps before the kiln")
+	if is_instance_valid(arrival) and movie:
+		arrival._process(.5)
+		await shot("08-dark-steps")
+		arrival._process(4.3)
+		arrival._process(1.3)
+		await shot("09-kiln")
 	await skip(boat)
 	if not movie:boat.set_physics_process(false)
 	# Approach the posted sheet from the playable channel with the real helm.
@@ -57,9 +89,17 @@ func run()->void:
 		await tick(1)
 	brake.pressed=false;Input.parse_input_event(brake);Input.flush_buffered_events();await tick(10)
 	check(boat.pos.distance_to(start)>2. and boat.wishes.near_boat(),"board reachable by sailing from the arrival steps")
+	check(boat.action.is_visible_in_tree() and "纸条" in boat.action.text,"stopped boat offers the paper it can read")
+	tap(KEY_TAB);boat.ui_update()
+	check(boat.chart.large and boat.chart.visible and not boat.guide.visible and not boat.task.visible,"large chart suppresses the duplicate sailing HUD")
+	tap(KEY_ESCAPE);boat.ui_update()
+	check(not boat.chart.large and boat.action.visible,"closing chart restores the local paper interaction")
 	await shot("02-quay")
 	tap(KEY_E);tap(KEY_E);check(boat.wishes.reading and not town.knows(1),"reading cannot accept on the same press")
-	await tick(55);await shot("03-note");tap(KEY_ESCAPE);check(not boat.wishes.reading and not town.knows(1),"putting the note back keeps the offer")
+	await tick(55);await shot("03-note")
+	tap(KEY_TAB)
+	check(boat.wishes.reading and not boat.chart.large and not town.knows(1),"chart input while reading keeps the letter open")
+	tap(KEY_ESCAPE);check(not boat.wishes.reading and not town.knows(1),"putting the note back keeps the offer")
 	tap(KEY_E);await tick(55 if not movie else 85)
 	tap(KEY_E);await process_frame;await process_frame;await process_frame
 	var dock=town.dock_order
@@ -70,6 +110,22 @@ func run()->void:
 	if movie:
 		for i in 125:await process_frame
 	await shot("04-warehouse");await skip(dock)
+	dock.set_physics_process(false)
+	await shot("05-depot-first")
+	check("解缆" not in dock.controls.text and "F1" in dock.controls.text,"departure controls stay available on request")
+	tap(KEY_F1);check("解缆" in dock.controls.text,"on-demand control reference opens")
+	tap(KEY_F1);check("解缆" not in dock.controls.text,"control reference folds back")
+	check(not dock.goal_marker.visible and not dock.weight_marker.visible and not dock.cargo_label.visible,"first view concentrates on the pressure plate")
+	walk_cell(dock,KEY_W);walk_cell(dock,KEY_D)
+	check(dock.weight_cell==dock.PLATE and dock.goal_marker.visible and not dock.weight_marker.visible,"opening gate reveals the lens destination")
+	await shot("06-open-gate")
+	tap(KEY_Z)
+	for frame in 60:dock._physics_process(1./60.)
+	check(dock.weight_cell!=dock.PLATE and not dock.goal_marker.visible,"undo restores first objective")
+	walk_cell(dock,KEY_D);walk_cell(dock,KEY_S);walk_cell(dock,KEY_S)
+	for i in 4:walk_cell(dock,KEY_D)
+	check(dock.lens_loaded and dock.weight_marker.visible and dock.cargo_label.visible,"loaded lens reveals the optional ballast")
+	await shot("07-loaded")
 	dock.left_dock.emit(0);await process_frame;await process_frame
 	check(town.dock_order!=null and town.dock_order.has_method("depart_blue_quay"),"leaving a shore commission returns to the living quay")
 	boat=town.dock_order;await skip(boat);boat.left_dock.emit(0);await process_frame;await process_frame

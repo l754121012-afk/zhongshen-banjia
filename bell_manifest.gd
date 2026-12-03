@@ -30,8 +30,44 @@ func refresh()->void:
 	buttons[0].text="E　收下运费，去码头" if not state.previously_paid else "E　去码头"
 	buttons[1].text="Q　留 12 枚给帆匠，缝永久货毡"
 	queue_redraw()
+func crane_key(at:Vector2,w:float,text:String)->void:
+	var rect:=Rect2(at,Vector2(w,28.))
+	draw_rect(rect,Color("#e4cc99"))
+	draw_rect(Rect2(at+Vector2(0,25),Vector2(w,3)),Color("#9f8459"))
+	draw_string(font,at+Vector2(0,21),text,HORIZONTAL_ALIGNMENT_CENTER,w,17,ink)
+
+func crane_prompt()->void:
+	var rig=state.rig
+	var at:=Vector2(32.,size.y-78.)
+	if rig.phase=="carry":
+		# Wind itself is visible on the pennant; the controls stay in one place.
+		screen_strip(Rect2(at,Vector2(443,49)))
+		crane_key(at+Vector2(14,10),27.,"A")
+		crane_key(at+Vector2(45,10),27.,"D")
+		line(at+Vector2(83,32),"移吊",19,paper)
+		draw_line(at+Vector2(139,12),at+Vector2(139,37),gold,1.)
+		crane_key(at+Vector2(153,10),49.,"空格")
+		line(at+Vector2(213,32),"脱钩",19,paper)
+		var warning:bool=rig.gust_wait<=.65
+		var cue:String="金圈对准布垫" if rig.time<4.6 else "松键稳摆"
+		if warning:
+			cue=("阵风将至" if rig.gust_wait>0. else "阵风")+(" →" if rig.gust_force>0. else " ←")
+		line(at+Vector2(300,32),cue,17,Color("#f0c287") if warning else Color("#c0d2c6"))
+		return
+	var words:String=state.controls.text
+	if rig.phase=="lift":words="起吊　·　浅金圈是落点"
+	elif rig.phase=="fall":words="已脱钩"
+	elif rig.phase=="landed" and rig.gentle:words="稳落软垫　·　铜钟无损"
+	if words.is_empty():return
+	var w:=font.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+36.
+	screen_strip(Rect2(at,Vector2(w,43)))
+	line(at+Vector2(16,28),words,18,paper)
+
 func _draw()->void:
 	if not is_instance_valid(state):return
+	if state.stage=="crane" and not state.pause_panel and is_instance_valid(state.rig):
+		crane_prompt()
+		return
 	if state.stage=="ledger" and not state.pause_panel:
 		var rect:=Rect2(42,100,441,498)
 		draw_rect(Rect2(rect.position+Vector2(5,7),rect.size),Color(.08,.13,.11,.28));draw_rect(rect,paper);draw_rect(Rect2(52,110,421,478),gold,false,1.)
@@ -50,7 +86,7 @@ func _draw()->void:
 	var header_w:=436. if state.stage=="drive" else 395.
 	screen_strip(Rect2(28,22,header_w,81));seal(Vector2(64,62),24.,Color("#e6cd8b"))
 	if state.stage=="drive" and not state.pause_panel:
-		line(Vector2(362,51),"Tab 路单",14,Color("#dcceaa"))
+		line(Vector2(362,81),"Tab 路单",14,Color("#dcceaa"))
 	for label:Label in [state.ledger,state.controls]:
 		if label.text.is_empty():continue
 		var px:=label.get_theme_font_size("font_size")

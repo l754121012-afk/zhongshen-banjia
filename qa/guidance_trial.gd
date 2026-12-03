@@ -12,6 +12,7 @@ var count:=0
 var run_seconds:=0.
 var real_start:=Time.get_ticks_msec()
 var filming:=OS.get_cmdline_user_args().has("--film")
+var quay_run:=OS.get_cmdline_user_args().has("--light-through")
 var ferry_run:=OS.get_cmdline_user_args().has("--night")
 var skip_call:=OS.get_cmdline_user_args().has("--skip-call")
 var muted:=OS.get_cmdline_user_args().has("--mute")
@@ -67,10 +68,15 @@ func run()->void:
 	print("START ",mode," ",job.stage," ",job.pos)
 	if job.stage=="opening":
 		await step(75);await shot("00-opening")
-		if OS.get_cmdline_user_args().has("--signal"):
-			tap(KEY_SPACE);await step(103);await shot("00a-red-sail")
-			check(job.lookout_seen and job.coast.skiff.visible,"raise the lantern to signal red sail")
-		tap(KEY_E);await step(90)
+		for i in ceili(job.INVITATION_AT*5.):
+			tap(KEY_E);tap(KEY_TAB);tap(KEY_SPACE);await step(12)
+		check(job.stage=="opening" and not job.lookout_seen and not job.carried and not job.waybill.visible,"mashing cannot pass the opening")
+		await step(42);await shot("00-hand");tap(KEY_SPACE);await step(103);await shot("00a-red-sail")
+		check(job.lookout_seen and job.stage=="opening","one fresh press tests the bell")
+		tap(KEY_E);await step(48);check(job.stage=="opening","early acceptance ignored")
+		await step(ceili(job.ACCEPT_AT*60.));await shot("00-offer");tap(KEY_E);await step(80)
+		check(job.stage=="yard" and not job.carried and not job.cinema_bars.visible,"control returns before lifting")
+
 	if job.stage=="call":
 		await step(80);await shot("00b-before")
 		if skip_call:tap(KEY_E);await step(2);check(job.stage=="yard","skip bell handoff")
@@ -152,7 +158,7 @@ func run()->void:
 		await step()
 	coast();check(job.stage=="ring","landed within bell frame")
 	if job.stage!="ring":quit(1);return
-	tap(KEY_E);await step(450);await shot("10-answer");await step(300);await shot("11-ledger")
+	tap(KEY_E);await step(450);await shot("10-answer");await step(340);await shot("10b-convoy");await step(150);await shot("11-ledger")
 	var before:int=base.wind_wallet;var should_pay:int=job.fare(job.hp,job.learned)-(12 if old else 0) if not job.previously_paid else 0
 	tap(KEY_Q if old else KEY_E);await step(90);await shot("12-invite");if ferry_run:
 		tap(KEY_E);await step(44);await process_frame;await process_frame
@@ -191,17 +197,58 @@ func sail()->void:
 	job=base.dock_order
 	check(is_instance_valid(job) and job.has_method("depart_blue_quay"),"board night vessel from invitation")
 	if not is_instance_valid(job) or not job.has_method("depart_blue_quay"):return
+	var opening=job.get_node_or_null("ArrivalFilm")
+	if opening:
+		tap(KEY_ESCAPE)
+		if not live:opening._process(.7)
+		else:await create_timer(.75).timeout
+		await process_frame
 	if not live:job.set_physics_process(false)
 	await sea_frames(85)
 	check(job.pos.distance_to(job.BERTH)<5.6,"controlled night starts at letter or waiting passenger")
 	await sea_photo("13-berth")
-	if not old:tap(KEY_ESCAPE);await process_frame;return
-	tap(KEY_E);await sea_frames(35);check(base.bell_letter==1,"family hands over letter")
+	if not old and not quay_run:tap(KEY_ESCAPE);await process_frame;return
+	if old:
+		tap(KEY_E);await sea_frames(35);check(base.bell_letter==1,"family hands over letter")
 	for waypoint:Vector2 in [Vector2(0,17),Vector2(10,14),Vector2(18,13),Vector2(25,18.5)]:
 		var arrived:=await sea_steer(waypoint)
 		check(arrived,"night boat navigation "+str(waypoint))
 		if not arrived:tap(KEY_ESCAPE);await process_frame;return
 	coast();key(KEY_S,true);await sea_frames(35);key(KEY_S,false);await sea_frames(12)
-	var cash:int=base.wind_wallet;tap(KEY_E);await sea_frames(52)
-	check(base.bell_letter==2 and base.wind_wallet==cash+5,"night delivery payout and physical letter")
-	await sea_photo("14-kiln");tap(KEY_ESCAPE);await process_frame
+	if old:
+		var cash:int=base.wind_wallet;tap(KEY_E);await sea_frames(52)
+		check(base.bell_letter==2 and base.wind_wallet==cash+5,"night delivery payout and physical letter")
+		await sea_photo("14-kiln")
+	if quay_run:await sail_lamp()
+	tap(KEY_ESCAPE);await process_frame
+
+func sail_lamp()->void:
+	await sea_frames(62);tap(KEY_E);await sea_frames(67)
+	check(job.lamp_offer,"potter offers lamp at end of outbound crossing")
+	tap(KEY_E);await sea_frames(90)
+	check(job.works==2 and job.lantern_crate.visible,"lamp loaded without returning to board")
+	for waypoint:Vector2 in [Vector2(17,20),Vector2(11,19),Vector2(3,22),Vector2(-8,23)]:
+		if not await sea_steer(waypoint):check(false,"return passage "+str(waypoint));return
+		if waypoint.x==11:tap(KEY_SPACE)
+	key(KEY_S,true);await sea_frames(32);key(KEY_S,false);await sea_frames(65)
+	tap(KEY_E);await sea_frames(67)
+	if job.stage!="winch":check(false,"manually berth with ceramic lamp");return
+	var crane=job.rig
+	for i in 420:
+		var offset:float=crane.length-crane.trolley
+		key(KEY_D,offset>maxf(.09,crane.velocity*absf(crane.velocity)/16.+.09));key(KEY_A,offset<minf(-.09,crane.velocity*absf(crane.velocity)/16.-.09))
+		await sea_frames(1)
+		if absf(offset)<.22 and absf(crane.velocity)<.23:break
+	key(KEY_A,false);key(KEY_D,false)
+	for i in 160:
+		var landing:float=crane.trolley+crane.swing+(crane.velocity+crane.swing_v)*sqrt(2.*crane.height/9.8)
+		if absf(landing-crane.length)<.23:break
+		await sea_frames(1)
+	tap(KEY_SPACE);await sea_frames(745)
+	check(job.stage=="sail" and base.lamp_step==3,"opening continues all the way to the lit quay")
+	check(job.quay.lights.all(func(light):return light.visible),"the three harbor lamps stay lit")
+	await sea_photo("15-lit-quay")
+	if old:
+		tap(KEY_SPACE);await sea_frames(68)
+		check(job.hailed_worker and job.watching_kiln(),"an optional hail connects the lit steps to the next night shift")
+		await sea_frames(176)

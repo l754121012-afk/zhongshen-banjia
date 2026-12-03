@@ -1,0 +1,53 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+Movie Maker mode enabled, recording movie in 1152×648 @ 24 FPS...
+WARNING: Current available space on disk is low (2.49 GiB). MovieWriter will fail during movie recording if the disk runs out of available space.
+   at: begin (servers/movie_writer/movie_writer.cpp:117)
+PASS saved passenger aboard
+PASS night route (17.0, 20.0) actual (18.58812, 19.77875)
+PASS night route (11.0, 19.0) actual (12.67303, 19.25951)
+PASS night route (3.0, 22.0) actual (4.644949, 21.59639)
+PASS night route (-8.0, 23.0) actual (-6.428325, 22.93398)
+MARK 01-at-quay 198
+MARK 02-landing 229
+MARK 03-worker 260
+PASS one crossing pays eight
+PASS change to daylight road
+PASS same session loads bread at the day quay
+CROSS (155.936, 9.017858)
+PASS road waypoint (146.0, 9.0) actual (147.2642, 8.950379)
+PASS road waypoint (136.0, 1.0) actual (136.9647, 1.909402)
+PASS road waypoint (130.0, 4.391058) actual (130.1901, 3.193361)
+PASS road waypoint (124.0, 8.545245) actual (125.3117, 8.115129)
+PASS road waypoint (118.0, 9.90656) actual (119.2082, 9.664336)
+PASS road waypoint (112.0, 6.17408) actual (112.9027, 7.042212)
+PASS road waypoint (106.0, -0.59968) actual (106.924, 0.348522)
+PASS road waypoint (100.0, -7.09696) actual (100.8911, -6.047487)
+PASS road waypoint (94.0, -10.0) actual (95.22504, -9.452763)
+PASS road waypoint (88.0, -7.475995) actual (89.04962, -8.258958)
+PASS road waypoint (82.0, -1.659808) actual (82.94202, -2.634721)
+PASS road waypoint (76.0, 4.814815) actual (76.91063, 3.919143)
+PASS road waypoint (70.0, 9.314129) actual (71.09577, 8.449405)
+PASS road waypoint (64.0, 9.523072) actual (65.31079, 9.587304)
+PASS road waypoint (58.0, 6.454144) actual (59.19601, 7.131707)
+PASS road waypoint (52.0, 2.224) actual (53.06183, 2.899235)
+PASS road waypoint (46.0, -1.176704) actual (47.14924, -0.459609)
+PASS road waypoint (40.0, -3.391602) actual (41.15411, -2.92355)
+PASS road waypoint (34.0, -6.608398) actual (35.20593, -5.92572)
+PASS road waypoint (28.0, -8.0) actual (29.20289, -7.732754)
+PASS road waypoint (22.0, -7.706371) actual (23.34162, -7.822367)
+PASS road waypoint (16.0, -4.365651) actual (17.17395, -5.110312)
+PASS road waypoint (12.0, 4.0) actual (12.51191, 2.735009)
+PASS road waypoint (7.0, 5.0) actual (7.902843, 5.956977)
+MARK 04-inn 1451
+PASS same session pays eight for passage and six for breakfast
+PASS the commuter leaves bread on the table in this same run
+FINAL ERRORS 0
+--------------------------------------------------------------------------------
+Done recording movie at path: C:\Users\李泽文\Documents\Codex\2026-11-29\solo-game-development-c-users-codex-2\work\窑工重逢\同档实机/route.avi
+1703 frames at 24 FPS (movie length: 00:01:10:23), recorded in 00:00:36 (194% of real-time speed).
+CPU render time: 2.89 seconds (average: 1.70 ms/frame)
+GPU render time: 6.10 seconds (average: 3.58 ms/frame)
+Encoding time: 9.91 seconds (average: 5.82 ms/frame)
+--------------------------------------------------------------------------------

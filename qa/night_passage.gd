@@ -74,7 +74,11 @@ func run()->void:
 		var err:float=rig.length-rig.trolley
 		key(KEY_D,err>maxf(.08,rig.velocity*absf(rig.velocity)/16+.09));key(KEY_A,err<minf(-.08,rig.velocity*absf(rig.velocity)/16-.09));await frames(1)
 		if absf(err)<.20 and absf(rig.velocity)<.24:break
-	key(KEY_D,false);key(KEY_A,false);await frames(6);await shot("04-winch");tap(KEY_SPACE);await frames(90);await shot("05-handover");await frames(155)
+	key(KEY_D,false);key(KEY_A,false)
+	for tick in 192:
+		await frames(1)
+		if Vector2(rig.sight.position.x-rig.pad.x,rig.sight.position.z-rig.pad.z).length()<=rig.CORE:break
+	await shot("04-winch");tap(KEY_SPACE);await frames(90);await shot("05-handover");await frames(155)
 	check(base.lamp_step==3 and n.quay.plaque.visible,"lit quay")
 	if base.lamp_step!=3:quit(1);return
 	n.pulse_charge=.12;tap(KEY_SPACE);await frames(28)

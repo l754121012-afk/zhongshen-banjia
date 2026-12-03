@@ -1,0 +1,18 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+Movie Maker mode enabled, recording movie in 1152×648 @ 24 FPS...
+PASS resume with bell on truck at road centre
+MARK art frame 82 x 100.284881591797 truck (100.2849, 28.56952) cam (89.47529, 81.62109, 26.80595)
+MARK apex frame 178 x 120.059432983398 speed 3.1824849544809
+PASS driver exits the bend
+PASS both runs stay in the road corridor
+GRIP frame 101 pulled -1 offset 0.0 -> 0.0 rearmed after -1.0
+FINAL slow bend 120.0 apex 3.1824849544809 apex-slip 0.59495851120399 apex-hp 100.0 peak-slip 0.60526778402219 hp 100.0 catch-hit false first-warning -1 max-road-gap 0.09706145739484 frames 426 errors 0
+--------------------------------------------------------------------------------
+Done recording movie at path: C:\Users\李泽文\Documents\Codex\2026-11-29\solo-game-development-c-users-codex-2\work\铜钟双弯\qa\gold-slow-120/take.avi
+479 frames at 24 FPS (movie length: 00:00:19:23), recorded in 00:00:17 (111% of real-time speed).
+CPU render time: 0.90 seconds (average: 1.87 ms/frame)
+GPU render time: 2.15 seconds (average: 4.49 ms/frame)
+Encoding time: 3.49 seconds (average: 7.28 ms/frame)
+--------------------------------------------------------------------------------

@@ -24,10 +24,10 @@ func run()->void:
 	base=load("res://vineyard.tscn").instantiate();root.add_child(base)
 	for i in 4:await process_frame
 	job=base.dock_order;job.set_physics_process(false)
-	ticks(720)
-	check(job.stage=="opening" and job.ledger.text.contains("岸灯"),"opening request waits even for a slow reader")
-	tap(KEY_E);ticks(60);check(job.stage=="call" and job.guide.useful and job.guide.spotlight>.3,"point and focus on the actual bell")
-	tap(KEY_SPACE);ticks(205);check(job.stage=="yard","first signal reaches the apprentice")
+	ticks(1800)
+	check(job.stage=="opening" and job.controls.text.contains("敲一声"),"opening request waits even for a slow reader")
+	tap(KEY_SPACE);ticks(1100);check(job.stage=="opening" and job.lookout_seen,"boat responds before the offer")
+	tap(KEY_E);ticks(205);check(job.stage=="yard","first signal reaches the apprentice")
 	for pair in [[KEY_W,0],[KEY_A,0],[KEY_S,0],[KEY_D,0],[KEY_W,KEY_A],[KEY_W,KEY_D],[KEY_S,KEY_A],[KEY_S,KEY_D]]:
 		job.porter=Vector2(-5.2,-6.8);ticks(1)
 		var origin:Vector3=job.worker.position

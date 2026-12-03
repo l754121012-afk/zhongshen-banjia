@@ -1,0 +1,34 @@
+packed-direct　24 项　FINISH direct simulated=356.4 wall=22.3 hp last receipt 21 errors 0
+release-old　31 项　FINISH old simulated=422.6 wall=428.5 hp last receipt 20 errors 0
+release-cold　23 项　QUAY QUALITY ERRORS 0
+packed-night　44 项　ERRORS 0
+packed-wish　17 项　WISH ERRORS 0
+packed-opening　57 项　REVIEW 0
+final-cargo　8 项　CARGO MATRIX ERRORS 0
+final-save　18 项　FINISH save cases 0
+final-wind　32 项　SYSTEM ERRORS 0
+final-control　26 项　CONTROL FAILURES 0
+COLD clay true / 继续航程　·　把船上的陶灯送回木阶 / wallet 21
+COLD passenger true / 继续航程　·　送船上的窑工回家 / wallet 29
+COLD mirror true / 继续航程　·　回木阶接下一班 / wallet 31
+PASS loaded lamp introduction shows the lamp
+PASS chart open with cargo
+PASS chart closed with lamp aboard
+PASS E starts the winch; optional letter remains
+PASS freight introduction matches the crated fruit
+PASS kiln offers to unload the fruit first
+PASS first E unloads fruit and pays six
+PASS passenger becomes the next action
+PASS second E boards the waiting worker
+PASS lit strap before click
+PASS remaining distance visible after pull
+PASS travel finishes strap recovery
+当前试玩 SHA256　B296C1271B10BB5832386DC456924B1B11509A8178573C6EB8A9D25372543FCD
+分发包 SHA256　596D2FFD1BD2800C158B5D7888ACD36A66B0FE25531A1903E57B27E128D6F27F
+逐项日志　F:/Westbay-Guidance/temp/quality-1129-141756
+本机替换前备份　F:/Westbay-Guidance/temp/quality-1129-141756/升级前试玩
+shipped-cargo　CARGO MATRIX ERRORS 0
+shipped-wind　SYSTEM ERRORS 0
+shipped-control　CONTROL FAILURES 0
+shipped-save　FINISH save cases 0
+解压包首次加载中提前关闭曾超时。用同一原生程序重新运行 120 帧正常退出；正式启动入口实测窗口响应、正常关闭，玩家存档摘要一致。

@@ -1,0 +1,38 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS migrate previous day and night records into spendable balance
+PASS first offer leads with the errand
+PASS optional rental shows price and funds together
+PASS folding preparation restores the offer
+PASS single 12 coin rental per dispatch
+PASS abandoned rental stays paid and does not attach to next dispatch
+PASS stock scoop misses a steep diagonal
+PASS flared hood collects on same diagonal
+PASS waiting for gust does not farm charge
+PASS backtracking banks no repeat harvest
+PASS no click correction while parked
+PASS catch gives gradual limited correction
+PASS click spam cannot center sack
+PASS crane samples the road weather field
+PASS display and goal agree below 80
+PASS 80 opens oven
+PASS broken sack rejected without paying
+PASS retry returns loaded to the wind depot
+PASS replacement sack starts with a free strap
+PASS visible sack buckle agrees with steady-offset input
+PASS condition band 30.0
+PASS same delivery cannot pay twice
+PASS condition band 59.99
+PASS same delivery cannot pay twice
+PASS condition band 60.0
+PASS same delivery cannot pay twice
+PASS condition band 89.99
+PASS same delivery cannot pay twice
+PASS condition band 90.0
+PASS same delivery cannot pay twice
+PASS condition band 100.0
+PASS same delivery cannot pay twice
+PASS fresh boot restores window bread and wallet
+PASS return to previous working bakery free of charge
+PASS leave archive without issuing new bill
+SYSTEM ERRORS 0

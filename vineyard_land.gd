@@ -12,6 +12,19 @@ const MARKET:=Vector2(175,5)
 const LODGE:=Vector2(3,9)
 const GROVE:=Vector2(36,8)
 const BRIDGE_Z:=-2.0
+const CANAL_PARK:=Vector2(116,20)
+
+func canal_lane_distance(p:Vector2)->float:
+	var west:=Geometry2D.get_closest_point_to_segment(p,Vector2(102,-1),Vector2(110,19))
+	var east:=Geometry2D.get_closest_point_to_segment(p,Vector2(122,19),Vector2(136,0))
+	var court:=Vector2(clampf(p.x,110.,122.),clampf(p.y,17.,22.))
+	return minf(p.distance_to(court),minf(p.distance_to(east),p.distance_to(west)))
+
+func lane_distance(p:Vector2)->float:
+	var gap:=absf(p.y-path_z(p.x))
+	if p.x>98. and p.x<141. and p.y> -6. and p.y<28.:
+		return minf(gap,canal_lane_distance(p))
+	return gap
 
 func path_z(x:float)->float:
 	if x>=42 and x<=142:
@@ -30,11 +43,18 @@ func cove_path(x:float)->float:
 	return 12.+(coast_edge(x)-19.)*.83+sin(x*.14)*1.8
 
 func ground(p:Vector2)->float:
+	var height:=natural_ground(p)
+	if p.x>100. and p.x<135. and p.y>8. and p.y<34.:
+		var bench:=Vector2(clampf(p.x,108.,123.),clampf(p.y,17.,27.))
+		return lerpf(height,2.65,1.-smoothstep(1.,7.,p.distance_to(bench)))
+	return height
+
+func natural_ground(p:Vector2)->float:
 	var x:=p.x
 	var z:=p.y
 	if z>15. and coast_edge(x)>19.01:
 		var coast_blend:=smoothstep(15.,25.,z)
-		var inland:=ground(Vector2(x,15.))
+		var inland:=natural_ground(Vector2(x,15.))
 		var shelf:=-.3+.44*sin(x*.095)+.27*cos(z*.31)
 		return lerpf(inland,shelf,coast_blend)
 	if x>=146 and x<=160:
@@ -71,6 +91,21 @@ func sign_at(p:Vector2, words:String)->void:
 	art.box(board,Vector3.ZERO,Vector3(2.65,0.70,0.15),Art.TEAL)
 	town.sign_text(board,words,Vector3(0,0,0.10),0.008)
 
+func lodge_turn_sign()->void:
+	var post:=art.group(self,surface(Vector2(9,-5)))
+	art.cyl(post,Vector3.UP*1.05,.115,.095,2.1,Art.WOOD)
+	var plank:=art.group(post,Vector3.UP*1.87)
+	plank.rotation.y=PI*.34
+	art.box(plank,Vector3.ZERO,Vector3(2.8,.80,.15),"#80583c")
+	for side in [-1,1]:
+		var face:=art.group(plank,Vector3(0,0,.085*side))
+		if side<0:face.rotation.y=PI
+		art.box(face,Vector3.ZERO,Vector3(2.68,.69,.035),"#325f65")
+		town.sign_text(face,"月桂客舍",Vector3(.25*side,0,.04),.0074)
+		for rise in [-1,1]:
+			var stripe:=art.box(face,Vector3(-1.04*side,rise*.083,.042),Vector3(.30,.066,.026),"#f4d389")
+			stripe.rotation.z=rise*side*.62
+
 func build_land(start:int,end:int)->void:
 	var surf:=SurfaceTool.new()
 	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -81,7 +116,7 @@ func build_land(start:int,end:int)->void:
 				p.y=minf(p.y,coast_edge(p.x))
 				var shore:=absf(p.y)/(coast_edge(p.x) if p.y>0. else 19.)
 				var color:=Color("#92aa63").lerp(Color("#bcc583"),0.45+0.25*sin(p.x*0.48+p.y*0.7))
-				var trail:=1.0-smoothstep(1.6,3.15,absf(p.y-path_z(p.x)))
+				var trail:=1.0-smoothstep(1.6,3.15,lane_distance(p))
 				if coast_edge(p.x)>19.2:trail=maxf(trail,1.-smoothstep(1.55,3.45,absf(p.y-cove_path(p.x))))
 				if p.x<5 or p.x>166: trail=maxf(trail,1-smoothstep(8.0,13.0,absf(p.y)))
 				color=color.lerp(Color("#cdbb91"),trail)
@@ -96,22 +131,29 @@ func build_land(start:int,end:int)->void:
 	m.vertex_color_use_as_albedo=true
 	m.vertex_color_is_srgb=true
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
-	n.material_override=m
+	if end==40:
+		var shoulder:=ShaderMaterial.new()
+		shoulder.shader=preload("res://lodge_verge_ground.gdshader")
+		shoulder.set_shader_parameter("aggregate",preload("res://art/lodge_gravel.jpg"))
+		n.material_override=shoulder
+	else:n.material_override=m
 	add_child(n)
 
 func _ready()->void:
 	var water:=art.box(self,Vector3(94,-2.6,0),Vector3(450,0.25,210),"#65a8ad")
 	var wave:=ShaderMaterial.new()
 	wave.shader=preload("res://coast.gdshader")
+	wave.set_shader_parameter("west_bay",true)
 	water.material_override=wave
-	build_land(-16,146)
+	build_land(-16,40)
+	build_land(40,146)
 	build_land(160,204)
 	for x in range(-16,205,3):
 		if x>145 and x<161: continue
 		for side_z in [-18.0,18.0]:
 			if side_z>0.:side_z=coast_edge(x)-1.
 			art.ball(self,Vector3(x,-2.2,side_z),Vector3(6.8,3.5,5),"#b19e81",true)
-			if x%5!=0 and x%4!=0: art.cypress(self,Vector3(x,0,side_z*0.95),0.95+0.15*abs(x%4))
+			if x%5!=0 and x%4!=0 and (x < -13 or x > 32): art.cypress(self,Vector3(x,0,side_z*0.95),0.95+0.15*abs(x%4))
 	# A low causeway joins the two banks beside the old bridge.
 	for i in 14:
 		var x:=146.5+i
@@ -137,21 +179,23 @@ func _ready()->void:
 		var rut:=art.box(self,Vector3(x,ground(Vector2(x,-3.5))+0.012,-3.5),Vector3(1.06,0.06,0.58),"#aa967b")
 		rut.rotation.z=deck.rotation.z
 		if i%5==1: art.box(self,Vector3(x,-1.45,-2),Vector3(1.12,3.65,7.5),"#aa9176")
-	town.house(self,Vector3(-5,0,-6),2.25,Art.CREAM)
+	var tiles:=ShaderMaterial.new()
+	tiles.shader=preload("res://lodge_clay.gdshader")
+	var lime:=preload("res://harbour_materials.gd").sample(0,"#e3d6b8",3.5,true,.43)
+	var cellar:Node3D=town.house(self,Vector3(-5,0,-6),2.25,Art.CREAM,tiles,preload("res://harbour_materials.gd").sample(0,"#d7b27e",3.8,true,.55))
+	preload("res://lodge_architecture.gd").new().detail(cellar,false)
 	obstacles(Vector2(-5,-6),Vector2(2.8125,2.475))
 	art.box(self,Vector3(-6,0.18,-1.2),Vector3(5,0.36,1.7),Art.WOOD)
 	for j in 4: art.jar(self,Vector3(-8+j*0.95,0.37,-1.35),0.72,"#9f6652")
 	sign_at(Vector2(-9,-0.8),"葡萄酒庄")
+	var vines:=preload("res://lodge_vines.gd").new()
 	for x in range(10,38,4):
 		for z in [-14,13]:
 			var p:=Vector2(x,z)
 			var v:=art.group(self,surface(p))
-			art.beam(v,Vector3(0,0,0),Vector3(0,1.35,0),0.075,Art.WOOD)
-			art.ball(v,Vector3(0,1.08,0),Vector3(3.6,1.05,1.5),"#52734a",true)
-			for k in 3:
-				art.ball(v,Vector3(-0.75+k*0.62,0.84,0.53),Vector3(0.31,0.46,0.26),"#776083",true)
+			vines.draw(v,art,x+z)
 			obstacles(p,Vector2(1.9,0.85))
-	sign_at(Vector2(9,-5),"沿岸田埂")
+	lodge_turn_sign()
 	sign_at(Vector2(142,-7),"西湾石桥")
 	var temple:=art.group(self,Vector3(188,0,-7))
 	art.box(temple,Vector3(0,0.36,0),Vector3(10.8,0.72,6.8),Art.SAND)
@@ -181,16 +225,23 @@ func _ready()->void:
 		obstacles(Vector2(cx,8.6),Vector2(1.65,0.99))
 	for i in 16:
 		art.ball(self,Vector3(i*9-16,-3.8,-35-i%4*3),Vector3(14,8+i%5,12),"#97a993",true)
-	town.house(self,Vector3(3,0,14.0),1.55,"#b6c5b3")
+	var lodge:Node3D=town.house(self,Vector3(3,0,14.0),1.55,"#e3d6b8",tiles,lime)
+	lodge.rotation.y=PI
+	preload("res://lodge_verge.gd").new().build(self)
+	preload("res://lodge_trackside.gd").new().build(self)
+	preload("res://lodge_headland.gd").new().build(self)
 	obstacles(Vector2(3,14),Vector2(2.25,1.95))
 	art.moon(self,Vector3(3,5.1,14),0.8)
-	sign_at(LODGE+Vector2(0,2.5),"月桂客舍")
+	var lintel:=art.group(lodge,Vector3(.30,2.28,1.19))
+	art.box(lintel,Vector3.ZERO,Vector3(1.22,.31,.069),"#70533f")
+	art.box(lintel,Vector3(0.,0.,.040),Vector3(1.15,.244,.031),"#3a615b")
+	town.sign_text(lintel,"月桂客舍",Vector3(0,0,.065),.0055)
 	sign_at(GROVE+Vector2(0,3),"静风亭")
 	for off in [-2.2,2.2]:
 		art.cypress(self,surface(GROVE+Vector2(off,4)),1.2)
 	art.box(self,surface(GROVE+Vector2(0,3.5))+Vector3.UP*0.4,Vector3(2.5,0.18,0.6),Art.WOOD)
 	# The hairpins wind between visible rock spurs, with room to crawl around either tip.
-	for data in [[68.0,-6.0,11.8],[95.0,6.0,11.8],[119.0,-6.0,11.8]]:
+	for data in [[68.0,-6.0,11.8],[95.0,6.0,11.8],[119.0,-10.5,6.2]]:
 		var cx:float=data[0]
 		var cz:float=data[1]
 		var span:float=data[2]
@@ -220,10 +271,11 @@ func _ready()->void:
 	sign_at(Vector2(128,-6),"横风口")
 
 	# A wine press splits the vineyard into a high and low approach.
-	town.house(self,surface(Vector2(23,0)),1.95,Art.CREAM)
+	var press:Node3D=town.house(self,surface(Vector2(23,0)),1.95,Art.CREAM,tiles,lime)
+	press.rotation.y=PI
+	preload("res://lodge_architecture.gd").new().build(lodge,press)
 	obstacles(Vector2(23,0),Vector2(2.6,2.30))
 	for x in [19,27]:
-		art.cypress(self,surface(Vector2(x,0)),1.15)
 		obstacles(Vector2(x,0),Vector2(0.45,0.45))
 	# Rooftop and trees reveal the market only after rounding the last bluff.
 	town.house(self,surface(Vector2(135,-8)),1.7,Art.SAND)
@@ -249,7 +301,10 @@ func loading_aisle(door:Vector2)->void:
 func store_wall(center:Vector2,size:Vector2,height:float)->void:
 	obstacles(center,size*0.5)
 	var base:=surface(center)
-	art.box(self,base+Vector3.UP*(height*0.5),Vector3(size.x,height,size.y),"#eed8ac")
+	var wall:=art.box(self,base+Vector3.UP*(height*0.5),Vector3(size.x,height,size.y),"#eed8ac")
+	if center.x<4. and center.y>6.:
+		preload("res://lodge_court_wall.gd").finish(wall,base,size,height)
+		return
 	art.box(self,base+Vector3.UP*height,Vector3(size.x+0.10,0.13,size.y+0.10),Art.RED)
 	art.box(self,base+Vector3.UP*0.22,Vector3(size.x+0.04,0.42,size.y+0.04),"#b69d75")
 

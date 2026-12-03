@@ -1,0 +1,59 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS board offers contextual continuation
+PASS shore bell from first delivery
+MARK 01-quay 0
+PASS night route (0.0, 22.0) actual (-1.605772, 22.11316)
+PASS night route (10.0, 20.0) actual (8.343789, 20.3042)
+PASS night route (23.5, 19.0) actual (21.95737, 18.94879)
+PASS can leave offer without accepting
+MARK 02-potter 0
+PASS offered lamp attached to deck
+PASS checkpoint clay
+PASS resume loaded near kiln
+PASS night route (17.0, 20.0) actual (18.58661, 19.77352)
+PASS night route (11.0, 19.0) actual (12.6619, 19.25917)
+PASS muted conch lights navigable water
+MARK 03-echo 0
+PASS night route (3.0, 22.0) actual (3.269983, 20.40138)
+PASS night route (-8.0, 23.0) actual (-6.519597, 22.73912)
+PASS start quay winch
+PASS off-target drop recovers the same lamp on deck
+PASS re-hook the recovered lamp
+MARK 04-winch 0
+MARK 05-handover 0
+PASS lit quay
+PASS a moored boat can hail the waiting passenger on an empty sonar charge
+PASS optional kiln reply returns the helm
+PASS night route (0.0, 22.0) actual (-1.489798, 22.32833)
+PASS night route (10.0, 20.0) actual (8.505232, 20.09697)
+PASS night route (23.5, 19.0) actual (21.9447, 19.32012)
+PASS passenger boards
+PASS night route (14.0, 21.0) actual (15.52833, 20.64303)
+PASS night route (4.0, 22.0) actual (5.51383, 21.56008)
+PASS night route (-8.0, 23.0) actual (-6.416391, 22.71101)
+PASS fare paid once on landing
+MARK 06-arrival 0
+PASS night route (0.0, 22.0) actual (-1.424586, 22.41784)
+PASS night route (10.0, 20.0) actual (8.390029, 20.10979)
+PASS night route (23.5, 19.0) actual (21.95147, 19.11615)
+PASS passenger boards
+PASS checkpoint passenger
+PASS repeat ticket resumes
+PASS night route (14.0, 21.0) actual (15.5259, 20.75963)
+PASS night route (4.0, 22.0) actual (5.558684, 21.98138)
+PASS night route (-8.0, 23.0) actual (-6.435031, 22.9648)
+PASS fare paid once on landing
+MARK 06-arrival 0
+MARK 07-charter 0
+PASS charter counts arrivals
+PASS mirror contribution offered
+PASS one time investment from fares
+PASS marked rock above water
+MARK 08-mirror 0
+PASS no duplicate construction charge
+PASS checkpoint mirror
+PASS mirror present on next shift
+PASS lit quay remembers the handed-over meal
+PASS night worker stays on the lit landing
+ERRORS 0

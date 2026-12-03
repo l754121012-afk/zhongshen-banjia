@@ -13,7 +13,7 @@ var sluice:Node3D
 var spill:Node3D
 var stream:Node3D
 var gauge:Node3D
-var gate_label:Label3D
+var gauge_inlays:Array[MeshInstance3D]=[]
 var ribbon:Node3D
 var goddess:Node3D
 var grotto:Node3D
@@ -71,38 +71,65 @@ func setup(g,head:Node3D)->void:
 	for k in 19:
 		var x:=54.+k*3.84
 		var off:float=land.cove_path(x)+(-4.45 if k%2 else 4.62)
+		if x>101. and (land.canal_lane_distance(Vector2(x,off))<4.5 or Vector2(x,off).distance_to(land.CANAL_PARK)<12.):continue
 		var at:Vector3=land.surface(Vector2(x,off))
 		a.prop(self,"garden/grass_large",at,.49+(k%3)*.08,k*.93)
-		if k%4==1:a.prop(self,"garden/tree_oak",at,2.7+(k%3)*.22,k*.6)
+		if k%4==1:olive(at,k)
 	for x in range(54,126,9):
 		var z:float=land.cove_path(x)+3.47
+		if x>101. and land.canal_lane_distance(Vector2(x,z))<4.5:continue
 		var p:Vector3=land.surface(Vector2(x,z))
 		coastal.plant(self,p,3+x%4,x%2==0)
 		a.cyl(self,p+Vector3.UP*.44,.14,.105,.88,"#cdaf85")
-	for x in [55.,125.]:
+	for x in [55.,105.]:
 		var p:Vector3=land.surface(Vector2(x,land.cove_path(x)+3.15))
 		a.column(self,p,2.12);tile(self,p+Vector3.UP*2.35,.90,PI/2 if x>85 else -PI/2)
 	tile(head,Vector3(3.40,2.69,-.62),1.63,PI)
 	make_gauge(head)
 
+func olive(at:Vector3,seed_index:int)->void:
+	var tree:=a.group(self,at)
+	tree.rotation.y=seed_index*1.7
+	tree.scale=Vector3.ONE*(.86+.07*(seed_index%4))
+	var fork:=Vector3(.21,1.24,-.12)
+	a.beam(tree,Vector3(-.12,-.12,0),fork,.23,"#806e55")
+	for j in 4:
+		var angle:=j*2.38
+		var reach:=.75+.23*(j%2)
+		var crown:=fork+Vector3(cos(angle)*reach,.70+.26*j,sin(angle)*reach)
+		a.beam(tree,fork,crown,.115,"#8a775e")
+		a.ball(tree,crown,Vector3(1.62,.83,1.23),"#617257",true)
+		a.ball(tree,crown+Vector3(-.18,.25,.12),Vector3(1.24,.72,1.14),"#88956d",true)
+
 func make_gauge(head:Node3D)->void:
 	gauge=a.group(head,Vector3(-3.35,.14,-1.16))
-	a.box(gauge,Vector3.UP*1.33,Vector3(1.55,2.60,.49),"#a58b68")
+	var casing:=a.box(gauge,Vector3.UP*1.33,Vector3(1.55,2.60,.49),"#a58b68")
+	casing.material_override=preload("res://harbour_materials.gd").sample(0,"#bca483",2.6,true,.45)
+	for side in [-1.,1.]:
+		a.box(gauge,Vector3(side*.62,1.37,-.265),Vector3(.048,2.34,.085),"#c3a377")
+		for height in [.28,2.46]:
+			a.ball(gauge,Vector3(side*.63,height,-.31),Vector3(.099,.099,.052),"#d6b57d",true)
 	a.box(gauge,Vector3(0,1.39,-.28),Vector3(.98,2.1,.085),"#354f52")
-	a.box(gauge,Vector3(0,1.41,-.35),Vector3(.95,.54,.08),"#689d81")
+	a.box(gauge,Vector3(0,1.672,-.35),Vector3(.95,.525,.08),"#689d81")
+	a.box(gauge,Vector3(0,2.67,-.19),Vector3(1.60,.33,.30),"#907857")
+	for i in 3:
+		var recess:=Vector3(.39-i*.39,2.69,-.35)
+		a.ball(gauge,recess,Vector3(.26,.26,.10),"#695e49",true)
+		gauge_inlays.append(a.ball(gauge,recess-Vector3(0,0,.06),Vector3(.17,.17,.065),"#b4e4bf",true))
 	for i in 9:a.box(gauge,Vector3(.36,.43+i*.24,-.42),Vector3(.20,.026,.09),"#e6be81")
 	float_rod=a.group(gauge,Vector3(0,0,-.48))
 	a.cyl(float_rod,Vector3.UP*.9,.027,.027,1.85,"#b8a27a")
 	float_marker=a.ball(float_rod,Vector3.UP*.72,Vector3(.46,.23,.28),"#e6b263",true)
 	sluice=a.group(head,Vector3(.2,.13,-.76))
 	for j in 5:a.box(sluice,Vector3(0,j*.24,0),Vector3(2.1,.21,.16),"#77694e")
-	spill=a.group(head,Vector3(2.72,.14,-.86));stream=a.group(head,Vector3(.64,.12,-.92))
+	spill=a.group(head,Vector3(2.95,.14,-1.5));stream=a.group(head,Vector3(1.68,.12,-1.27))
 	for outlet in [spill,stream]:
 		for j in 7:a.ball(outlet,Vector3(0,3.43-j*.46,-.08*j),Vector3(.23+j*.06,.70,.21),"#91d7cb",true)
-	gate_label=label(gauge,Vector3(0,3.08,0),"")
-	gate_label.hide()
+		for j in 4:a.ball(outlet,Vector3.ZERO,Vector3(.12,.23,.09),"#d9eee0",true)
 
-func tick(t:float,pressure:float,opening:float,step:int,testing:bool)->void:
+func tick(t:float,pressure:float,opening:float,step:int,testing:bool,steady:float=0.)->void:
+	for i in gauge_inlays.size():
+		gauge_inlays[i].visible=step>=3 or (testing and steady>=(i+1)/3.)
 	for j in fins.size():
 		var ang:=t*.32+j*1.3
 		fins[j].position=Vector3(sin(ang)*1.8,.25,cos(ang)*1.52)
@@ -111,7 +138,10 @@ func tick(t:float,pressure:float,opening:float,step:int,testing:bool)->void:
 	float_rod.position.y=clampf(pressure,0.,1.)*2.02-.24
 	sluice.position.y=.13+(opening*1.08 if testing else (1.18 if step>=3 else 0.))
 	spill.visible=testing and pressure>.72
-	stream.visible=testing or step>=3
-	stream.scale.x=clampf(pressure,.16,1.)
-	gate_label.visible=testing
-	if testing:gate_label.text="水涌出溢流口" if pressure>.72 else ("浮子进了青铜绿带" if pressure>=.46 else "浮子太低 · 再开一些")
+	stream.visible=(testing and pressure>.06) or step>=3
+	stream.scale.x=.85 if step>=3 else clampf(pressure,.16,1.)
+	for outlet in [stream,spill]:
+		if not outlet.visible:continue
+		for j in 4:
+			var phase:=fposmod(t*(.93 if outlet==stream else 1.25)+j*.25,1.)
+			outlet.get_child(7+j).position=Vector3(.09*sin(j*2.1+phase*4.),3.7-3.3*phase*phase,-.19-.43*phase)

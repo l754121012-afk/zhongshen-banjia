@@ -1,0 +1,16 @@
+Quaternius — Ultimate Nature Pack / 150+ LowPoly Nature Models
+Author and license: https://quaternius.itch.io/150-lowpoly-nature-models
+Creative Commons Zero 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+Source models converted to glTF by the Quaternius Showcase project; downloaded from
+https://github.com/trebeljahr/quaternius-showcase/tree/0128ca510d653bb04d6d1e4885bd8890b5050b4f/public/glb/nature_pack
+Four GLB files and their embedded source materials are unmodified. Instance scale, rotation and material overrides are applied at runtime. The project-authored lodge_crown.gdshader and clustered three-dimensional branch meshes shape the roadside olive canopies. The vineyard trellises, grapes and wind-deformed vine leaves are original geometry.
+SHA-256 
+a10307dcb7030d364093fae966f01a3776e3482bf7bb0ab0231b16a3e1b65e27  Bush_1.glb
+bb61908a02052bc344c075a148c7cec89fa906ef3d446abf92c2cad0de73b906  BushBerries_1.glb
+61c05d351070fb5fb9f7c1b46b53f59cfd9625ddd16ba8de1ef3855f35557f72  CommonTree_1.glb
+8c40e7f17e87568dab4dcee469c4c6579868bf1ed73b7e88ca9bc5c2312bbe1c  CommonTree_2.glb
+
+Ground032, ambientCG, CC0 1.0: https://ambientcg.com/view?id=Ground032
+Source color and displacement maps converted to two-scale grayscale aggregate in art/lodge_gravel.jpg for game terrain tinting.
+
+Western Ridge: original closed limestone terrain with cliff shelves, independently rooted village buildings, vegetation and tidal rocks. Westwind truck body and cab interior: original Blender model. Serving basket, scored loaves, torn heel, cloth, bowl glaze and courtyard finish: original Godot meshes and materials.

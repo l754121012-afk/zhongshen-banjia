@@ -1,0 +1,28 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+PASS loaded lamp remains on deck at the kiln
+PASS large chart owns the screen
+PASS closing the chart restores the delivery
+PASS reached waypoint (17.0, 20.0)
+PASS horn emits from the boat before the reply
+PASS an empty horn cannot restart the wave or ring the shore bell
+PASS guidance starts after the shore bell answers
+PASS reached waypoint (12.0, 19.0)
+PASS the next light leads towards the quay, buoy 1
+PASS the next light leads towards the quay, buoy 2
+PASS reached waypoint (7.0, 20.0)
+PASS the next light leads towards the quay, buoy 3
+PASS the next light leads towards the quay, buoy 4
+PASS reached waypoint (3.0, 22.0)
+PASS reached waypoint (-2.0, 23.0)
+PASS all four silent signals reached the player
+PASS shore guidance has three uninterrupted seconds
+PASS collected reward is reported once the guidance can be read
+PASS normal rowing recharged the horn
+PASS recharged horn repeats without blacking out the existing lights
+PASS repeating the horn leaves the first explanation finished
+PASS reached waypoint (-8.0, 23.0)
+PASS muted route reaches the normal quay winch
+PASS near hazards stay bright while distant rings recede
+NIGHT GUIDANCE ERRORS 0

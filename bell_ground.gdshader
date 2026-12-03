@@ -26,10 +26,44 @@ void fragment(){
 	vec3 road=mix(track_color.rgb,clay.rgb,med)*(.84+.24*broad+.08*grain*fade_detail);
 	road*=1.-.30*rut;
 	road=mix(road,herb.rgb,(1.-smoothstep(.22,.85,d))*(.07+.24*broad));
+	// Exposed limestone shelves follow the cut bank, with a pale lip above a
+	// darker seam. Keep the driving surface quiet through the centre of the bend.
+	float bend = max(1.-smoothstep(18.,57.,abs(p.x-120.)),1.-smoothstep(20.,58.,abs(p.x-431.)));
+	float shelf = bend*smoothstep(3.7,6.5,d)*(1.-smoothstep(10.,20.,d));
+	float bedding = fract(world.y*.92+p.x*.065+broad*.64+med*.17);
+	float worn = smoothstep(.29,.64,noise2(vec2(p.x*.18,p.y*.48)));
+	vec3 stone = mix(scree.rgb,chalk.rgb,.47+.32*med);
+	stone *= .83+.19*smoothstep(.05,.22,bedding)+.15*smoothstep(.80,.97,bedding);
+	outside=mix(outside,stone,shelf*worn*.88);
+	float rut_lip=1.-smoothstep(.025,.14,abs(rut_offset-.29));
+	road+=track_color.rgb*(.10*rut_lip*bend*fade_detail);
 	// Individually spaced worn limestone chips in the wheel ruts and verges.
 	vec2 cell=p*2.6, id=floor(cell);
 	vec2 o=vec2(hash(id),hash(id+31.))*.60+.2;
 	float pebble=(1.-smoothstep(.08,.16,length((fract(cell)-o)*vec2(.85,1.7))))*step(.43,hash(id+4.))*fade_detail;
 	ALBEDO=mix(outside,road,is_road)*(1.+.25*pebble+.09*(grain-.5)*fade_detail);
 	ROUGHNESS=.96;SPECULAR=.08;
+	// The cart track meets the quay's limestone apron. Only this area uses
+	// laid stone; the worn, chipped edge dissolves into the existing road.
+	vec2 apron=p-vec2(1584.,3.2);
+	if (abs(apron.x)<15. && abs(apron.y)<9.) {
+		float border=max(abs(apron.x)-11.,abs(apron.y)-5.8);
+		float paving=1.-smoothstep(-.75,.8,border+(med-.5)*2.2);
+		vec2 course=vec2(apron.x/1.55,apron.y/.81);
+		course.x+=.5*mod(floor(course.y),2.);
+		vec2 id=floor(course);
+		vec2 edge=abs(fract(course)-.5);
+		vec2 seam=(.5-edge)*vec2(1.55,.81);
+		float gap=min(seam.x,seam.y)+(grain-.5)*.021;
+		float joint=smoothstep(.009,.039+fwidth(gap),gap);
+		float lip=smoothstep(.025,.072,gap)*(1.-smoothstep(.074,.13,gap));
+		float damp=smoothstep(1.8,6.5,apron.y+med*1.45);
+		vec3 face=mix(vec3(.295,.244,.175),vec3(.49,.41,.303),hash(id+7.1));
+		face=mix(face,vec3(.19,.235,.219),damp*.56);
+		face*=.91+.12*grain+.09*med;
+		vec3 flags=mix(face*.52,face*(1.+lip*.09),joint);
+		ALBEDO=mix(ALBEDO,flags,paving);
+		ROUGHNESS=mix(ROUGHNESS,mix(.89,.53,damp*joint),paving);
+		SPECULAR=mix(SPECULAR,.29,paving);
+	}
 }

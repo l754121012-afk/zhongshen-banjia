@@ -5,6 +5,7 @@ var craft:=preload("res://workshop.gd").new()
 var lamps:Array[Node3D]=[]
 var lenses:Array[StandardMaterial3D]=[]
 var brightness:=PackedFloat32Array([0.,0.,0.,0.])
+var previous_light:=PackedFloat32Array([0.,0.,0.,0.])
 var circles:Array[MeshInstance3D]=[]
 var echo_colors:Array[StandardMaterial3D]=[]
 var brass_fins:Array[Node3D]=[]
@@ -14,11 +15,17 @@ var starts:Array[float]=[]
 var answered:=false
 var reply:=AudioStreamPlayer3D.new()
 var reflector:Node3D
+const PilotHead:=preload("res://sail_pilot_head.gd")
+var heads:Array[Node3D]=[]
+var home_port:=Vector2.ZERO
 var base_fog:=0.
 var clock:=0.
+var near_reef_colors:=false
 
 func build(quay:Node3D,environment:Environment)->void:
 	base_fog=environment.fog_density
+	home_port=Vector2(quay.position.x,quay.position.z)-Vector2(0,3.4)
+	var waterlight:=PilotHead.waterlight_shader()
 	for i in POINTS.size():
 		var pt:Vector2=POINTS[i]
 		var n:=craft.group(self,Vector3(pt.x,.04,pt.y+1.7));lamps.append(n)
@@ -40,10 +47,15 @@ func build(quay:Node3D,environment:Environment)->void:
 		var ink:=StandardMaterial3D.new();ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		water_ring.material_override=ink;water_ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		circles.append(water_ring);echo_colors.append(ink)
+		var target:Vector2=POINTS[i+1]+Vector2(0,3.) if i+1<POINTS.size() else home_port
+		var head:=PilotHead.new();add_child(head);heads.append(head)
+		head.position=n.position
+		head.build(n,target-Vector2(n.position.x,n.position.z),waterlight)
 	add_child(reply);reply.position=quay.position+Vector3.UP*2.
 	reply.stream=preload("res://audio/bronze_reply.wav");reply.unit_size=18.;reply.max_distance=95.
 
 func call_from(p:Vector2)->void:
+	previous_light=brightness.duplicate()
 	wave=0.;answered=false;starts.clear()
 	bell_delay=clampf(p.distance_to(POINTS[-1])/34.,.32,.92)
 	for point:Vector2 in POINTS:starts.append(bell_delay+.12+point.distance_to(POINTS[-1])/18.)
@@ -59,6 +71,14 @@ func tick(dt:float,p:Vector2,works:int,environment:Environment)->void:
 	for i in lamps.size():
 		var light:=0.
 		if wave>=0.:light=smoothstep(starts[i],starts[i]+.22,wave)*(1.-smoothstep(5.8,8.8,wave))
+		var crest_age:float=wave-starts[0]-.25-i*.48 if wave>=0. else -1.
+		var pass_age:=fposmod(crest_age,2.95)
+		var crest:=0.0
+		if works==2 and wave>=0.:
+			if crest_age>=0.:crest=smoothstep(0.,.14,pass_age)*(1.-smoothstep(.28,.74,pass_age))
+			# Once the last shutter is open, the reflected sweep runs back towards the quay.
+			light*=lerpf(1.,.58+.42*crest,smoothstep(starts[0],starts[0]+.23,wave))
+		if wave>=0.:light=maxf(light,previous_light[i]*(1.-smoothstep(0.,.92,wave)))
 		if works==3:light=maxf(light,.52)
 		lenses[i].albedo_color=Color("#716957").lerp(Color("#ffe4a3"),light)
 		lenses[i].emission_energy_multiplier=2.6*light
@@ -71,6 +91,7 @@ func tick(dt:float,p:Vector2,works:int,environment:Environment)->void:
 			echo_colors[i].albedo_color=Color(.96,.81,.55,(1.-u)*.84)
 		brass_fins[i].rotation.y=.32*sin(clock*1.42+i)
 		brightness[i]=light
+		heads[i].show_signal(light,elapsed,clampf(pass_age/.74,0.,1.),works==2 and wave>=0.)
 
 func swing_bell(bell:Node3D,dt:float)->void:
 	if not is_instance_valid(bell):return
@@ -85,6 +106,19 @@ func reflect_lights(water:ShaderMaterial)->void:
 	for i in POINTS.size():
 		var pt:Vector2=POINTS[i]+Vector2(0,1.7)
 		water.set_shader_parameter("pilot_"+str(i),Vector3(pt.x,pt.y,brightness[i]))
+
+func tint_reef_edges(reefs:Array[Vector3],rings:Array[Node3D],p:Vector2,carrying_lamp:bool)->void:
+	if not carrying_lamp and not near_reef_colors:return
+	near_reef_colors=carrying_lamp
+	for i in reefs.size():
+		var r:=reefs[i]
+		var clearance:=p.distance_to(Vector2(r.x,r.z))-r.y
+		var danger:=1.-smoothstep(2.5,7.5,clearance) if carrying_lamp else 1.
+		var color:=Color("#8e7881").lerp(Color("#ffc1a5"),danger)
+		var mat:StandardMaterial3D=rings[i].material_override
+		mat.albedo_color=color
+		mat.emission=color
+		mat.emission_energy_multiplier=lerpf(.16,1.25,danger)
 
 
 func mount_mirror(quay:Node3D)->void:
