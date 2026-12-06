@@ -60,16 +60,26 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
 uniform float level;
 uniform float front;
+varying vec2 water;
+void vertex(){water=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;}
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.54);}
+float wavelet(vec2 p){
+	vec2 g=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+	return mix(mix(hash(g),hash(g+vec2(1.,0.)),f.x),mix(hash(g+vec2(0.,1.)),hash(g+vec2(1.)),f.x),f.y);
+}
 void fragment(){
 	float along=UV.y;
-	float crosswise=abs(UV.x-.5)*2.;
-	float width=mix(.31,.80,along)+.09*sin(along*12.+TIME*.67);
-	float envelope=(1.-smoothstep(width*.47,width,crosswise))*smoothstep(.0,.08,along)*(1.-smoothstep(.70,1.,along));
-	float ridges=sin(along*54.+sin(along*9.+TIME*.72)*1.72+UV.x*4.-TIME*1.68);
-	float slivers=smoothstep(-.12,.65,ridges);
-	float crest=1.-smoothstep(.07,.36,abs(along-front));
-	ALBEDO=mix(vec3(1.15,.49,.10),vec3(1.84,1.12,.42),crest);
-	ALPHA=envelope*slivers*level*(.67+.32*crest);
+	float shear=sin(along*13.6-TIME*1.2)*.071+.024*sin(along*38.+TIME*.85);
+	float across=abs(UV.x-.5+shear)*2.;
+	float width=mix(.38,.91,along);
+	float mask=(1.-smoothstep(width*.28,width,across))*smoothstep(.0,.075,along)*(1.-smoothstep(.70,1.,along));
+	float pieces=wavelet(water*vec2(.83,1.29)+vec2(TIME*.18,0.));
+	float ridges=sin(along*53.+4.1*pieces+1.08*sin(water.x*1.4+water.y*.60-TIME*.82)-TIME*1.32);
+	float shards=smoothstep(-.06,.72,ridges)*(.23+.77*smoothstep(.17,.68,pieces));
+	float crest=1.-smoothstep(.05,.25,abs(along-front+.028*sin(water.x)));
+	float core=exp(-across*across*10.)*(1.-smoothstep(.08,.45,along));
+	ALBEDO=mix(vec3(1.01,.43,.10),vec3(1.74,1.19,.47),crest);
+	ALPHA=mask*level*(.15*core+shards*(.39+.61*crest));
 }
 """
 	return shader

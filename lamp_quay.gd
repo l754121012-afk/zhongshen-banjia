@@ -73,9 +73,14 @@ func lantern(parent:Node3D,at:Vector3)->Node3D:
 func waterfront()->void:
 	var craft:=preload("res://coastal_craft.gd").new()
 	# A stepped breakwater joins the market to the houses above the tidal quay.
-	art.box(self,Vector3(0,-.67,7.2),Vector3(22,2.35,9.4),"#9b8772")
+	var wall=art.box(self,Vector3(0,-.67,7.2),Vector3(22,2.35,9.4),"#9b8772")
+	var limestone:=ShaderMaterial.new()
+	limestone.shader=preload("res://night_wharf.gdshader")
+	limestone.set_shader_parameter("atlas",preload("res://art/harbour_materials.png"))
+	wall.material_override=limestone
 	for i in 19:
-		art.box(self,Vector3((i-9)*1.14,.41,2.6),Vector3(1.11,.40,1.03),"#b5a081")
+		var coping=art.box(self,Vector3((i-9)*1.14,.41,2.6),Vector3(1.11,.40,1.03),"#b5a081")
+		coping.material_override=preload("res://harbour_materials.gd").sample(0,"#b5a081",3.12,true,.78)
 	for i in 3:
 		var x:float=(i-1)*6.8
 		craft.villa(self,Vector3(x,.5,7.5+i%2),5.55,3.35+i%2*.9,PI,1+i%2)

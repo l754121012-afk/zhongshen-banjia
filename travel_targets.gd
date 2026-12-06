@@ -10,10 +10,38 @@ func events(job)->Dictionary:
 	var rows:Dictionary={}
 	if not is_instance_valid(job):return rows
 	if job.has_method("ear_foot") and job.stage=="drive":
-		add(rows,"bell_port","把回声钟送到白帆港",job.land.harbor_frame.global_position)
+		if job.layby.outside:
+			add(rows,"parked_lorry","回停车带上车",job.land.surface(job.layby.door(job)))
+			add_tool_event(rows,job)
+			return rows
+		if job.return_trip:
+			add(rows,"open_port","回白帆港码头",job.land.surface(job.land.road(job.END)))
+		elif job.ferry_story and not job.learned:
+			if job.pos.x<=job.land.FORK+70. and not job.old_road:
+				add(rows,"bay_fork","下山，在双弯转入旧渡湾",job.land.surface(job.land.road(job.land.FORK+33.,true)))
+			if not job.old_road and job.pos.x>job.land.FORK+70.:
+				add(rows,"bay_descent","回湾坡 · 从山脊下湾",job.land.surface(job.land.bay_lane[1]))
+			add(rows,"family_call","旧渡湾 · 向船主学红帆的船号",job.land.surface(job.land.road(job.land.WATCH,true,8.6)))
+		elif job.ferry_story and job.learned and job.pos.x<job.coast.HORN-18.:
+			add(rows,"stone_pass","沿渡湾上坡，翻过石耳山口",job.land.surface(job.land.road(job.coast.HORN)))
+			add(rows,"bell_port","白帆港吊钟架",job.land.harbor_frame.global_position)
+		else:add(rows,"bell_port","把回声钟送到白帆港",job.land.harbor_frame.global_position)
+		if job.saw_mill_lane or job.return_trip or job.tool_roll.clue:
+			add(rows,"mill_turnoff","双弯 · 西风磨坊",job.land.surface(job.land.road(431.,false,-9.)))
+		if job.saw_orchard or job.return_trip:
+			add(rows,"orchard_layby","双弯 · 果园停车处",job.land.surface(job.land.road(248.,false,6.)))
+		add_tool_event(rows,job)
+		if job.return_trip:
+			add(rows,"canal_exit","港西口 · 渠首沿岸路",job.land.surface(job.land.road(job.CANAL_EXIT_X,false,3.2)))
+			return rows
 		if not job.packed:add(rows,"bell_camp","旧渡路 · 拜访帆匠",job.land.surface(job.land.road(job.land.CAMP,true,10.)))
 		if not job.learned:add(rows,"bell_call","旧渡路 · 听渡工的船号",job.land.surface(job.land.road(job.land.WATCH,true,8.6)))
 		if job.packed and not job.blessing:add(rows,"bell_shard","将陶片送回石耳",job.land.surface(job.land.road(job.coast.HORN,false,6.6)))
+	elif job.get("roadside")==true and job.stage=="mill_lane":
+		add(rows,"mill-yard","进院停车",job.land.surface(job.LANE_PARK))
+		add(rows,"mill-road","沿石巷回双弯",job.land.surface(job.LANE_MOUTH))
+	elif job.get("roadside")==true and job.stage=="visit":
+		add(rows,"road_gate","回停车场上车",job.land.surface(job.ROAD_GATE))
 	elif job.has_method("next_harbour") and job.stage=="sail":
 		if job.has_method("letter_is_current"):
 			if job.worker_aboard:add(rows,"worker_home","送窑工回蓝棚",sea(job.BERTH))
@@ -51,3 +79,12 @@ func events(job)->Dictionary:
 				add(rows,"lens_hill","将镜片送上灯塔",job.hill.FINISH)
 				if not job.hill.mark:add(rows,"hill_post","到山路邮亭盖戳",job.hill.POST)
 	return rows
+
+func add_tool_event(rows:Dictionary,job)->void:
+	var roll=job.tool_roll
+	if roll.phase==roll.Phase.RUN and job.layby.outside:
+		add(rows,"orchard_tools","果园 · 拿回工具卷",job.land.surface(roll.foot))
+	elif roll.phase in [roll.Phase.RUN,roll.Phase.DROPPED]:
+		add(rows,"orchard_tools","果园 · 找回落下的工具卷",job.land.surface(roll.home(job)))
+	elif roll.phase==roll.Phase.CARRIED:
+		add(rows,"orchard_tools","把工具卷系回车上",job.land.surface(roll.rear(job)))

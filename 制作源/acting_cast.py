@@ -8,6 +8,8 @@ exec(helpers[:helpers.index("def export(")].replace("m.node_tree.nodes.get('Prin
 source = (source_dir / "courier.py").read_text(encoding="utf8")
 exec(source[source.index("clear()\nskin="):source.index("export('courier_body')")])
 
+exec((source_dir / "courier_leather.py").read_text(encoding="utf8"))
+
 def pivot(name, position, parent=None):
     node = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(node)

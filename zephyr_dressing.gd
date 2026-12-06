@@ -66,16 +66,10 @@ func cliff_village()->void:
 		craft.villa(set,top,4.5+i%3*.45,3.5+.45*(i%3),i*.28,i)
 		if i%2==0:craft.villa(set,top+Vector3(4.4,-.19,-1.4),3.9,3.2,.2*i,3-i)
 		art.cypress(set,top+Vector3(-3.3,-.15,1.12),1.55)
-	# Islands beyond the destination close the skyline at driving height.
-	for i in 7:
-		var p:=Vector3(125+i%3*11,-8.2,-59+i*17)
-		var h:=22.+4.3*(i%3)
-		craft.outcrop(set,p,Vector3(35.,h,28.),132+i)
-		if i in [1,3,6]:
-			var top:=p+Vector3.UP*(h*.43)
-			if i==3:craft.temple(set,top)
-			else:craft.villa(set,top,5.1,4.5,.8*i,i)
-			for j in 4:art.cypress(set,top+Vector3(-6.1+j*2.1,0,1.3+sin(j)),1.5+(j%3)*.24)
+	# The seaward fields step down into a working island, leaving a channel between headlands.
+	var ridges=preload("res://cultivated_bank.gd")
+	ridges.terrain(land,Vector3(153,-9.7,-26),Vector3(27,19,43),5,true)
+	ridges.terrain(land,Vector3(161,-9.8,40),Vector3(27,16,21),8,false)
 	for i in 4:
 		var n:=fixed(Vector2(32+i*7,-30.4+i%2*.9))
 		craft.villa(n,Vector3.ZERO,4.+i%2*.7,3.5+i%2*.71,.24*i,i)
@@ -99,18 +93,25 @@ func market()->void:
 	# Two gates suggest the fork before either route disappears behind the trees.
 	for p:Vector2 in [Vector2(44.6,-9.5),Vector2(40.2,-14.2)]:
 		var g:=fixed(p);pier(g,Vector3.ZERO)
-	for p:Vector2 in [Vector2(33,6.3),Vector2(40,7.6),Vector2(52,-8.3),Vector2(89,-7)]:
+	for p:Vector2 in [Vector2(33,6.3),Vector2(40,7.6),Vector2(52,-8.3),Vector2(90,10)]:
 		var n:=fixed(p);art.cypress(n,Vector3.ZERO,1.50);art.cypress(n,Vector3(1.38,0,.74),1.09)
 func make_field(st:SurfaceTool,p:Vector2,scale_s:float,tint:Color)->void:
 	var ground:Vector3=land.surface(p)
 	var angle:=rng.randf_range(-PI,PI)
-	for j in 4:
-		var a:=angle+j*1.8;var right:=Vector3(cos(a),0,sin(a))*.047*scale_s
-		var base:=ground+Vector3(j*.040,0,j*.030)
-		var mid:=base+Vector3(.055,.39,.02)*scale_s
-		var tip:=mid+Vector3(.095,.28+j*.031,.036)*scale_s
-		for v:Vector3 in [base-right*.32,base+right*.32,mid,mid-right,mid+right,tip]:
-			st.set_color(tint);st.set_uv(Vector2(0,clampf((v.y-ground.y)/.75,0,1)));st.set_normal(Vector3.UP);st.add_vertex(v)
+	# Keep the oven threshold and the baker's approach clear of the field.
+	if p.x>91.4 and p.x<101.1 and p.y> -17.65 and p.y< -12.5:return
+	for j in 2:
+		var turn:=angle+j*PI*.5
+		var right:=Vector3(cos(turn),0,sin(turn))*.255*scale_s
+		var high:=Vector3(.07,.88,.035)*scale_s
+		var tile:=rng.randi_range(0,3)*.25
+		var points:=[ground-right,ground+right,ground+right+high,ground-right+high]
+		var uvs:=[Vector2(tile,.999),Vector2(tile+.249,.999),Vector2(tile+.249,.001),Vector2(tile,.001)]
+		for k in [0,1,2,0,2,3]:
+			st.set_color(tint)
+			st.set_uv(uvs[k])
+			st.set_normal(Vector3.UP)
+			st.add_vertex(points[k])
 func farms()->void:
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for plot:Vector4 in [Vector4(-30,20,12,5),Vector4(8,12,19,7),Vector4(20,-17,20,9),Vector4(37,16,14,8),Vector4(57,-12,13,6),Vector4(85,17,15,8),Vector4(93,-20,19,9),Vector4(107,9,12,10)]:
@@ -121,6 +122,7 @@ func farms()->void:
 				var t:=rng.randf()
 				make_field(st,p,rng.randf_range(.7,1.36),Color("#a07536").lerp(Color("#e4be67"),t).srgb_to_linear())
 	wheat_material.shader=FIELD
+	wheat_material.set_shader_parameter("rye",preload("res://art/wind_rye.png"))
 	var harvest:=MeshInstance3D.new();harvest.mesh=st.commit();harvest.material_override=wheat_material;land.add_child(harvest)
 	for i in 47:
 		var x:=rng.randf_range(-12,107)

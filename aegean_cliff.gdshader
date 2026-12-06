@@ -1,17 +1,29 @@
 shader_type spatial;
 render_mode cull_disabled;
-uniform vec4 tint:source_color=vec4(.66,.57,.47,1.);
+#include "res://quarry_limestone.gdshaderinc"
+uniform sampler2D aggregate : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D cliff_scan : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec4 tint : source_color = vec4(.69,.61,.48,1.);
+uniform float bed_height = .81;
+uniform float water_elevation = -1000.;
 varying vec3 world;
+varying vec3 face;
 varying float tone;
-float h(vec3 p){return fract(sin(dot(p,vec3(13.789,64.37,83.11)))*4321.67);}
-float grain(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),f.z),mix(mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.z),f.y);}
-void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;tone=COLOR.r;}
+void vertex(){
+	world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	face=normalize(MODEL_NORMAL_MATRIX*NORMAL);
+	tone=COLOR.r;
+}
 void fragment(){
-	float seed=grain(world*.37);float band=fract(world.y*1.66+world.x*.09+world.z*.13+seed*1.1);
-	float crev=smoothstep(.007,.10,band);
-	float damp=smoothstep(-.48,1.40,world.y);
-	vec3 base=tint.rgb*(.72+.23*tone+.16*seed);
-	base*=mix(.75,1.0,crev)*(.97+.045*grain(world*11.));
-	ALBEDO=mix(base*vec3(.67,.80,.78),base,damp);
-	ROUGHNESS=.92;
+	vec3 stone=quarry_section(aggregate,world,face,bed_height);
+	float wet=1.-smoothstep(water_elevation+.04,water_elevation+.98,world.y+stone.x*.25);
+	float ledge=smoothstep(.50,.89,face.y);
+	float marl=smoothstep(.20,.78,stone.x+.13*ledge);
+	vec3 pigment=tint.rgb*mix(vec3(.69,.75,.76),vec3(1.09,1.05,.94),marl);
+	vec2 fault=quarry_face_uv(world,face)*vec2(.245,.32);
+	vec3 scan=texture(cliff_scan,fault+vec2(.069,.047)*stone.x).rgb;
+	vec3 weathered=quarry_limestone(pigment,stone,face.y,wet)*(.76+.24*tone);
+	ALBEDO=quarry_scan_color(weathered,scan,.88);
+	NORMAL=quarry_scan_normal(VERTEX,NORMAL,scan.r*.087);
+	ROUGHNESS=mix(.93,.62,wet);
 }

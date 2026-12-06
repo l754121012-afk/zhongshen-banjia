@@ -13,9 +13,10 @@ void fragment(){
 	ALBEDO=mix(shade.rgb,light_water.rgb,0.19+0.12*sin(q.y*0.35)+gleam*0.58);
 	ROUGHNESS=.50;
 	SPECULAR=.24;
-	if (west_bay && q.x<45.) {
-		float region=1.-smoothstep(22.,45.,q.x);
-		float offshore=max(max(-16.-q.x,abs(q.y)-18.),0.);
+	if (west_bay) {
+		float region=1.;
+		float cove=19.+27.*smoothstep(43.,66.,q.x)*(1.-smoothstep(108.,137.,q.x));
+		float offshore=max(max(max(-16.-q.x,q.x-204.),max(-q.y-19.,q.y-cove)),0.);
 		float shallow=1.-smoothstep(.35,12.,offshore);
 		float phase1=dot(q,vec2(.45,.73))+TIME*.64;
 		float phase2=dot(q,vec2(-.96,1.60))-TIME*.88+.66*sin(phase1*.53);

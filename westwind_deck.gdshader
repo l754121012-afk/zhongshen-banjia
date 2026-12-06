@@ -1,29 +1,39 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+
 uniform vec4 wood : source_color;
+uniform sampler2D timber : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform mat4 part_to_truck;
 varying vec3 deck;
-float hash(float i) { return fract(sin(i * 127.1 + 34.7) * 43758.54); }
-void vertex() { deck = (part_to_truck * vec4(VERTEX, 1.0)).xyz; }
+
+void vertex() {
+	deck = (part_to_truck * vec4(VERTEX, 1.0)).xyz;
+}
+
 void fragment() {
-	// Each plank crosses the bed. A knot bends the growth rings on its own plank only.
-	float board = floor((deck.x + 3.0175) / .415);
-	float across = fract((deck.x + 3.0175) / .415) - .5;
-	float seed = hash(board);
-	float knot_z = mix(-.92, .90, seed);
-	vec2 knot = vec2((across - .17 * sin(board * 2.1)) * 1.05, (deck.z - knot_z) * 1.55);
-	float swirl = exp(-dot(knot,knot) * 14.);
-	float arc = across * 3.35 + .14 * sin(deck.z * 4. + seed * 6.) + swirl * .82;
-	float grain = .5 + .5 * cos(arc * 6.283 + seed * 31.);
-	float pore = smoothstep(.68,.98,grain);
-	float end = smoothstep(.82,1.15,abs(deck.z));
-	float seam = smoothstep(.395,.50,abs(across));
-	float knot_eye = (1. - smoothstep(.035,.11,length(knot))) * smoothstep(.18,.68,seed);
-	float shine = 1. - smoothstep(.48,1.08,abs(deck.z + .12));
-	vec3 oak = wood.rgb * mix(vec3(.67,.59,.54),vec3(1.09,1.02,.90),.57 + .27*grain);
-	oak *= 1. - .13 * pore - .24 * seam - .25 * knot_eye;
-	oak = mix(oak,vec3(.20,.155,.104),end * (.20 + .12*grain));
-	ALBEDO = oak;
-	ROUGHNESS = .83 - .18 * shine + .065*pore;
-	SPECULAR = .30;
+	float unit = (deck.x + 3.0175) / .415;
+	float board = floor(unit);
+	float across = fract(unit);
+	float strip = mod(board * 7.0 + 3.0, 16.0);
+	float along = (deck.z + 1.18) / 2.36;
+	float flip = mod(board, 2.0);
+	vec2 uv = vec2(.025 + .95 * mix(along, 1.0 - along, flip),
+		(strip + .09 + .82 * across) / 16.0);
+	vec3 scan = texture(timber, uv).rgb;
+	float aged = clamp((scan.r - .24) * 1.66, .035, 1.);
+	float seam = 1.0 - smoothstep(.012,.065,min(across,1.-across));
+	float endgrain = smoothstep(.78,1.15,abs(deck.z));
+	float runner = 1.0 - smoothstep(.045,.22,abs(abs(deck.z)-.68));
+	vec3 oak = mix(vec3(.094,.052,.030), vec3(.41,.265,.146), aged);
+	oak *= mix(.85,1.08,clamp(wood.r,0.,1.));
+	oak = mix(oak, vec3(.285,.224,.163), endgrain * .44);
+	oak *= 1.0 - .32 * seam;
+	oak += vec3(.047,.027,.012) * runner * scan.r;
+	vec2 nail = vec2((across-.5)*.415, abs(deck.z)-1.015);
+	float metal = 1.0 - smoothstep(.020,.032+fwidth(nail.y),length(nail));
+	ALBEDO = mix(oak,vec3(.072,.064,.049),metal);
+	ROUGHNESS = mix(.62 + .27 * scan.g - .12 * runner,.48,metal);
+	METALLIC = metal*.45;
+	SPECULAR = .31;
+	AO = 1.0 - .18*seam;
 }

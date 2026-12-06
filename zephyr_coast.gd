@@ -15,7 +15,7 @@ var wreath:Node3D
 var ribbon:Array[Node3D]=[]
 var gulls:Array[Node3D]=[]
 var gusts:Array[MeshInstance3D]=[]
-var clouds:Array[Node3D]=[]
+
 var priest:Node3D
 var carved:Label3D
 var land
@@ -88,11 +88,6 @@ func build(terrain)->void:
 		for s in [-1,1]:
 			var wing:=a.ball(bird,Vector3(0,.04,s*.24),Vector3(.16,.056,.58),"#ede8cf",true);wing.rotation.x=s*.23
 		gulls.append(bird)
-	for i in 9:
-		var g:=a.group(terrain,Vector3(139+(i%3)*16,20.+(i%3)*5.5,-76+i*17))
-		clouds.append(g)
-		for j in 5:
-			a.ball(g,Vector3((j-2)*2.6,j%2*.91,cos(j)*1.2),Vector3(7.6,(1.85+.77*sin(j*1.9)),3.6),"#e2e3d8",true)
 func tick(t:float,collected:bool)->void:
 	wreath.visible=not collected;wreath.position.y=1.28+sin(t*2)*.085;wreath.rotation.y=t*.65
 	for i in ribbon.size():ribbon[i].rotation.x=.28+.85*W.pressure(SHRINE,t)+.09*sin(t*3+i)
@@ -102,4 +97,3 @@ func tick(t:float,collected:bool)->void:
 		var base:=Vector3(-36,7.2+i%3*.56,9)
 		gulls[i].position=base+Vector3(cos(v)*(13+i*.33),sin(v*2)*1.2,sin(v)*(8.+i*.36))
 		gulls[i].rotation=Vector3(sin(v*4.1)*.23,-v,0)
-	for i in clouds.size():clouds[i].position.z=-76+i*17+sin(t*.019+i)*2.35

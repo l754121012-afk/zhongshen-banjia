@@ -165,7 +165,8 @@ func _ready()->void:
 		art.box(depot,landing+Vector3((j-7)*.45,0,0),Vector3(.434,.15,3.02),"#b39870" if j%3 else "#c2a780")
 	for dx in [-3.12,3.12]:
 		art.cyl(depot,landing+Vector3(dx,-.48,1.35),.18,.23,2.02,"#6b5a48")
-	if has_bakery and blue_step!=3:
+	var quay_open:=blue_step==3 or grain_arrived
+	if has_bakery and not quay_open:
 		var stall:=art.group(depot,landing+Vector3(.63,.08,-.06))
 		var oven:=preload("res://hearth_art.gd").new();oven.build(stall);oven.glow(88,0)
 		craft.cloth(stall,Vector3(0,3.24,-.90),3.4,"#316a83")
@@ -185,7 +186,7 @@ func _ready()->void:
 			preload("res://zephyr_people.gd").new().costume(customer,"priest")
 			customer.scale=Vector3.ONE*.92
 		if has_loaf:for j in 3:art.ball(stall,Vector3(j*.30,1.23,.35),Vector3(.4,.24,.29),"#ca9451",true)
-	if blue_step==3:
+	if quay_open:
 		var lamps:=preload("res://lamp_quay.gd").new();depot.add_child(lamps);lamps.position=landing;lamps.oven_installed=has_bakery;lamps.build(true)
 		public_quay=lamps
 		if table_inn and table_crew:lamps.set_feast()
@@ -329,6 +330,7 @@ func build_interface()->void:
 	for label in [title,subtitle,action,controls,cargo_label,receipt]: layer.add_child(label)
 	panel(title,23,"#ffebc3","#193b44f4")
 	panel(subtitle,16,"#f6efdd","#214650f0")
+	preload("res://harbour_speech.gd").bind(action)
 	panel(action,19,"#fff2c9","#203b43ed")
 	panel(controls,16,"#f4e3bc","#19383fe8")
 	panel(cargo_label,17,"#b4e8d3","#1a3c41ee")
@@ -515,7 +517,7 @@ func _unhandled_key_input(event:InputEvent)->void:
 				"depot":
 					if community!=null and community.interact(self):return
 					if player_cell.y==6 and player_cell.x in [1,3]:
-						if blue_step==3:
+						if public_quay!=null:
 							if table_inn and table_crew and feast_view<=0.:
 								feast_view=4.15;message("谷神长桌 · 全港合席　 E 读共建铭",3.5);return
 							harbour_charter.present(regular,has_market,tower_lit,grain_arrived,table_inn,table_crew);sound.play_cue("page");return
@@ -910,7 +912,7 @@ func update_ui()->void:
 		else:
 			objective="镜芯已装船 · 加装压舱铁，或前往系缆柱出发"
 			if player_cell.distance_to(HELM)<1.45: prompt="E 解缆启航"
-		if player_cell.y==6 and player_cell.x in [1,3]:prompt="E 听街坊说　 Q 随船去双灯窑取灯" if blue_step<2 else ("E 查看共建铭　 Q 随夜船出港" if blue_step==3 else "Q 续运陶灯")
+		if player_cell.y==6 and player_cell.x in [1,3]:prompt="E 听街坊说　 Q 随船去双灯窑取灯" if public_quay==null and blue_step<2 else ("E 查看共建铭　 Q 随夜船出港" if public_quay!=null else "Q 续运陶灯")
 		
 		if blue_focus and blue_step<3:
 			where="第一盏晚灯";objective="沿左侧通道向画面下方走，在临水木台找伊娅和船夫"

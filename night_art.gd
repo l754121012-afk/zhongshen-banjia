@@ -42,6 +42,8 @@ func label(p:Node3D,at:Vector3,words:String,face:Font,tint:String)->Label3D:
 	p.add_child(l);return l
 
 var sculpted_horizon:=false
+var toll_balance:Node3D
+var scale_pans:Array[Node3D]=[]
 
 func horizon(p:Node3D)->void:
 	var sea:=art.box(p,Vector3(0,-0.76,0),Vector3(330,0.40,300),"#293654")
@@ -75,28 +77,25 @@ func terrace(p:Node3D,at:Vector3,dir:Vector2,index:int,col:String)->Node3D:
 	var root:=art.group(p,at)
 	root.rotation.y=-dir.angle()
 	# The seaward nose ends at the embarkation light; all solid architecture sits landward.
-	art.ball(root,Vector3(9.2,-0.52,0),Vector3(18,4.8,15),OBSIDIAN,true)
-	art.cyl(root,Vector3(9,1.23,0),6.5,6.2,0.90,MARBLE,12)
+	preload("res://ferry_quay_rock.gd").build(root,index)
 	for j in 10:art.box(root,Vector3(0.28+j*0.58,0.0+j*0.125,0),Vector3(0.66,0.25,3.65),COPPER if j%3==0 else MARBLE)
 	for z in [-2.13,2.13]:
 		art.cyl(root,Vector3(1.2,0.6,z),0.20,0.18,1.8,COPPER,8)
 		flame(root,Vector3(4.4,0.87,z),col)
-	lamp(root,Vector3(3.1,3,0),col,2.6,8.7)
+	lamp(root,Vector3(3.1,3,0),col,.96 if index==3 else 2.6,8.7)
 	match index:
 		0:
-			for z in [-3.1,3.1]:
-				art.cyl(root,Vector3(8,3.7,z),0.63,0.44,4.1,MARBLE,10)
-				art.box(root,Vector3(8,5.88,z),Vector3(1.55,0.33,1.50),GILT)
-			art.box(root,Vector3(8,6.24,0),Vector3(1.85,0.50,8.2),MARBLE)
-			for z in [-1.6,0,1.6]:
-				art.beam(root,Vector3(8,6.1,z),Vector3(8,4.85,z),0.035,GILT)
-				var token:=art.ring(root,Vector3(8,4.6,z),0.32,0.071,GILT);token.rotation.z=PI/2
+			toll_balance=preload("res://night_toll_porch.gd").build(root,art)
+			scale_pans=[toll_balance.get_node("WestPan"),toll_balance.get_node("EastPan")]
 		1:
 			for j in 7:
 				var a:=j*TAU/7
 				var tree:=art.group(root,Vector3(9.2+cos(a)*3.5,1.65,sin(a)*3.55))
-				art.cyl(tree,Vector3.UP*1.6,0.23,0.15,3.2,COPPER,8)
-				art.ball(tree,Vector3.UP*3.45,Vector3(2.45,2.5,2.28),"#486c70",true)
+				var shade:=MeshInstance3D.new()
+				shade.mesh=preload("res://lodge_olive.gd").row_mesh(j)
+				shade.rotation.y=j*1.62
+				shade.scale=Vector3(1.40,1.91,1.36)
+				tree.add_child(shade)
 				for k in 4:
 					var b:=k*TAU/4+j
 					glow(tree,Vector3(cos(b)*0.88,2.9+0.23*(k%2),sin(b)*0.88),Vector3.ONE*0.32,"#f6a16b",0.7)
@@ -113,10 +112,24 @@ func terrace(p:Node3D,at:Vector3,dir:Vector2,index:int,col:String)->Node3D:
 			for j in 5:art.beam(root,Vector3(7,3.19,(j-2)*0.23),Vector3(7,4.83,(j-2)*0.26),0.029,GILT)
 		3:
 			for z in [-2.45,2.45]:
-				art.ball(root,Vector3(9.6,3.1,z),Vector3(4.1,4.5,3.8),"#976851",true)
-				art.cyl(root,Vector3(10.25,5.45,z),0.67,0.48,2.8,COPPER,10)
+				var shell:=art.ball(root,Vector3(9.6,3.1,z),Vector3(4.1,4.5,3.8),"#976851",true)
+				shell.material_override=preload("res://harbour_materials.gd").sample(0,"#9a725f",1.6,true,.68)
+				var chimney:=art.cyl(root,Vector3(10.25,5.45,z),0.67,0.48,2.8,COPPER,14)
+				chimney.material_override=preload("res://harbour_materials.gd").sample(0,"#715d55",1.1,true,.68)
 				var door:=art.ball(root,Vector3(7.73,2.42,z),Vector3(0.23,1.4,1.2),"#f4a46e",true)
-				door.material_override=emission("#f6a568",2.0)
+				door.material_override=emission("#6a3a26",.31)
+				var tongue:=MeshInstance3D.new()
+				var sheet:=QuadMesh.new()
+				sheet.size=Vector2(1.18,1.10)
+				tongue.mesh=sheet
+				tongue.rotation.y=-PI*.5
+				root.add_child(tongue)
+				tongue.position=Vector3(7.56,2.40,z)
+				var heat:=ShaderMaterial.new()
+				heat.shader=preload("res://zephyr_hearth.gdshader")
+				heat.set_shader_parameter("heat",.90)
+				tongue.material_override=heat
+				tongue.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var rim:=Vector3(10.25,6.85,z)
 				art.ring(root,rim,.48,.072,"#705746")
 				var fire:=art.group(root,rim)
@@ -131,19 +144,23 @@ func NightColor(id:int)->String:return "#b3b1a1" if id<4 else "#4e5769"
 
 func ghost(p:Node3D,id:int,col:String)->Node3D:
 	var g:=art.group(p)
-	var hem:=art.cyl(g,Vector3.UP*0.65,0.47,0.27,1.20,col,10)
-	hem.material_override=emission(col,0.34)
+	if id==4:
+		preload("res://ferry_mantle.gd").dress(g)
+	else:
+		var hem:=art.cyl(g,Vector3.UP*0.65,0.47,0.27,1.20,col,10)
+		hem.material_override=emission(col,0.34)
 	var hood:=art.ball(g,Vector3.UP*1.58,Vector3(0.73,0.82,0.64),col,true)
-	hood.material_override=emission(col,0.42)
+	hood.material_override=emission("#435e68",.095) if id==4 else emission(col,0.42)
 	art.ball(g,Vector3(0.28,1.55,0),Vector3(0.22,0.45,0.42),OBSIDIAN,true)
 	for z in [-0.09,0.09]:glow(g,Vector3(0.39,1.60,z),Vector3.ONE*0.063,"#f7eaba",1.1)
-	var mantle:=art.ball(g,Vector3(0,1.15,0),Vector3(.76,.47,.69),col,true)
-	mantle.material_override=emission(col,.22)
-	for j in 7:
-		var q:float=TAU*j/7
-		var lower:=Vector3(cos(q)*.385,.18+.057*(j%3),sin(q)*.385)
-		var upper:=Vector3(cos(q)*.24,1.07,sin(q)*.24)
-		art.beam(g,lower,upper,.019,NightColor(id))
+	if id!=4:
+		var mantle:=art.ball(g,Vector3(0,1.15,0),Vector3(.76,.47,.69),col,true)
+		mantle.material_override=emission(col,.22)
+		for j in 7:
+			var q:float=TAU*j/7
+			var lower:=Vector3(cos(q)*.385,.18+.057*(j%3),sin(q)*.385)
+			var upper:=Vector3(cos(q)*.24,1.07,sin(q)*.24)
+			art.beam(g,lower,upper,.019,NightColor(id))
 	for flank in [-1,1]:
 		var arm:=art.ball(g,Vector3(.16,1.06,flank*.32),Vector3(.30,.41,.20),col,true);arm.rotation.z=.42
 		var hand:=art.ball(g,Vector3(.29,.96,flank*.33),Vector3(.18,.17,.14),"#e3c5a2",true)
@@ -155,7 +172,7 @@ func ghost(p:Node3D,id:int,col:String)->Node3D:
 		var l:=art.ring(g,Vector3(0.32,0.91,0.36),0.31,0.069,GILT);l.rotation.z=PI/2
 	elif id==1:glow(g,Vector3(0.26,0.86,0.41),Vector3(0.28,0.55,0.28),"#ffbc68",1.65)
 	elif id==2:art.ball(g,Vector3(0.27,0.81,0.32),Vector3.ONE*0.66,"#ac7153",true)
-	else:
+	elif id==3:
 		art.box(g,Vector3(0.19,1.72,0),Vector3(0.68,0.18,0.62),GILT)
 	return g
 
@@ -178,7 +195,7 @@ func update_boat_lamp(dt:float,speed:float,turn:float,clock:float)->void:
 
 func ferry(p:Node3D)->Node3D:
 	var n:=art.group(p)
-	var hull:=art.ball(n,Vector3(0,-0.04,0),Vector3(7.8,1.16,2.68),"#343343",true)
+	preload("res://ferry_hull.gd").hull(n)
 	art.box(n,Vector3(0,0.31,0),Vector3(5.75,0.15,2.38),"#865d4d")
 	for j in 13:
 		var plank:=art.box(n,Vector3((j-6)*0.42,0.40,0),Vector3(0.38,0.065,2.2),COPPER)
@@ -210,5 +227,15 @@ func ferry(p:Node3D)->Node3D:
 	for i in 4:
 		var direction:=Vector3(cos(i*PI*.5),0,sin(i*PI*.5))
 		art.beam(hanging_lamp,direction*.18+Vector3.DOWN*.24,direction*.18+Vector3.DOWN*.63,.018,"#755b3c")
-	lamp(n,Vector3(1.48,2.15,-0.35),"#ffbf83",4.7,8.5)
+	lamp(hanging_lamp,Vector3.DOWN*.45,"#ffc480",3.65,7.8)
 	return n
+
+func weigh_echo(age:float,origin:Vector2,clock:float)->void:
+	if not is_instance_valid(toll_balance):return
+	var position:=toll_balance.global_position
+	var elapsed:=age-origin.distance_to(Vector2(position.x,position.z))/17.
+	var motion:=.012*sin(clock*.83)
+	if age<4.4 and elapsed>=0. and elapsed<1.8:
+		motion+=.24*sin(elapsed*9.2)*exp(-elapsed*2.2)
+	toll_balance.rotation.x=motion
+	for pan in scale_pans:pan.rotation.x=-motion*.88

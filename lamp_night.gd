@@ -1,10 +1,21 @@
 extends "res://tide_night.gd"
 
+var bread_landing:=preload("res://kiln_bread_landing.gd").new()
+
+func land_bread()->void:
+	bread_landing.begin(self)
+	ropes.play()
+
 var rowing:=preload("res://ferry_stroke.gd").new()
 
 func pose(dt:float,turn:float)->void:
 	super(dt,turn)
-	if stage=="sail":rowing.update(self,dt,turn)
+	if stage=="sail":
+		# A lower helm leaves a band of visible coast above the bow.
+		cam.position.y-=.87
+		cam.look_at(cam_target+Vector3.UP*.94)
+		design.weigh_echo(pulse_age,pulse_origin,waves)
+		rowing.update(self,dt,turn)
 
 signal wish_accepted(id:int)
 var wish_id:=-1
@@ -57,6 +68,7 @@ var fruit_sold_before:=false
 var fruit_crate:Node3D
 var fruit_display:Node3D
 signal change_shift
+signal mountain_road
 const BERTH:=Vector2(-8,24)
 signal worker_boarded
 signal worker_home
@@ -119,18 +131,38 @@ func ground(_p:Vector2)->float:return .16
 func surface(p:Vector2)->Vector3:return Vector3(p.x,.16,p.y)
 
 func _ready()->void:
-	design.sculpted_horizon=works>0 or harbor_bell
+	design.sculpted_horizon=true
 	super()
-	if works>0 or harbor_bell:
-		var evening_sky:=ShaderMaterial.new()
-		evening_sky.shader=preload("res://ferry_evening_sky.gdshader")
-		cam.environment.sky.sky_material=evening_sky
-		cam.environment.fog_aerial_perspective=.22
-		cam.environment.ambient_light_energy=.29
-		cam.environment.fog_light_color=Color("#385464")
-		cam.environment.fog_light_energy=.73;cam.environment.fog_sun_scatter=.12
-		for light in get_children():
-			if light is DirectionalLight3D:light.light_energy=.39;light.light_color=Color("#91b9dc")
+	var evening_sky:=ShaderMaterial.new()
+	evening_sky.shader=preload("res://ferry_evening_sky.gdshader")
+	cam.environment.sky.sky_material=evening_sky
+	cam.environment.fog_aerial_perspective=.20
+	cam.environment.adjustment_enabled=true
+	cam.environment.adjustment_contrast=1.12
+	cam.environment.adjustment_saturation=1.13
+	# Lower blue-grey midtones; leave the upper quarter open for wicks, the bow and work lights.
+	var midnight:=Gradient.new()
+	midnight.offsets=PackedFloat32Array([0.,.12,.28,.50,.75,1.])
+	midnight.colors=PackedColorArray([Color.BLACK,Color(.068,.068,.068),Color(.185,.185,.185),Color(.43,.43,.43),Color(.75,.75,.75),Color.WHITE])
+	var curve:=GradientTexture1D.new()
+	curve.width=256
+	curve.gradient=midnight
+	cam.environment.adjustment_color_correction=curve
+	cam.environment.ssr_enabled=RenderingServer.get_current_rendering_method()=="forward_plus"
+	cam.environment.ssr_max_steps=40
+	cam.environment.ssr_fade_in=.15
+	cam.environment.ssr_fade_out=2.3
+	cam.environment.ssr_depth_tolerance=.31
+	cam.environment.ambient_light_color=Color("#91abd3")
+	cam.environment.ambient_light_energy=.36
+	cam.environment.fog_light_color=Color("#1d3552")
+	cam.environment.fog_light_energy=.69
+	cam.environment.fog_sun_scatter=.075
+	cam.environment.fog_density=.0041
+	for light in get_children():
+		if light is DirectionalLight3D:
+			light.light_energy=.67
+			light.light_color=Color("#a1c8f1")
 	hud.add_child(mail_pin);mail_pin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mail_pin.mouse_filter=Control.MOUSE_FILTER_IGNORE;mail_pin.hide()
 	hud.add_child(harbour_charter);harbour_charter.mirror_requested.connect(request_mirror)
 	add_child(quay);quay.position=Vector3(BERTH.x,.10,BERTH.y+3.4);quay.oven_installed=oven_installed;quay.waterfront();quay.build(works==3)
@@ -147,13 +179,16 @@ func _ready()->void:
 			var foam:=rim.material_override as StandardMaterial3D
 			foam.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 			foam.albedo_texture=preload("res://art/reef_lace.png")
+			foam.emission_texture=foam.albedo_texture
+			foam.albedo_color=Color(1.,.76,.60,.29)
+			foam.emission_energy_multiplier=.38
 			rim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wishes=preload("res://quay_wishes.gd").new();add_child(wishes);wishes.build(self,wish_id,wish_mask);wishes.signed.connect(func(id:int):wish_accepted.emit(id))
 		var moored:=preload("res://harbor_convoy.gd").new();add_child(moored);moored.position=Vector3(-23.,-.51,30.8);moored.scale=Vector3.ONE*.71;moored.show_return(12.)
 		preload("res://listening_herm.gd").new().build(quay,Vector3(6.28,.53,2.85),PI*.91,1.52)
 		pilots=preload("res://night_pilots.gd").new();add_child(pilots);pilots.build(quay,cam.environment)
 		ferry_guide=preload("res://ferry_guide.gd").new();ferry_guide.job=self;hud.add_child(ferry_guide)
-		if mirror_built:pilots.mount_mirror(quay)
+		if mirror_built:pilots.mount_mirror(quay,REEF_DATA[5])
 		bronze=preload("res://bell_cast.gd").new();quay.add_child(bronze);bronze.position=Vector3(4.5,2.3,0);bronze.scale=Vector3.ONE*.8
 		for s in [-1,1]:art.beam(quay,Vector3(4.5,0,s),Vector3(4.5,3.45,s),.11,"#96734f")
 		art.beam(quay,Vector3(4.5,3.45,-1.2),Vector3(4.5,3.45,1.2),.14,"#b58e5c")
@@ -168,6 +203,10 @@ func _ready()->void:
 		letter_face.bind(letter_writer,1.13)
 		letter_writer.get_node("ArmR").rotation.x=-.95
 		place_letter()
+	if harbor_bell:
+		var roadpost:=preload("res://mill_road_sign.gd").new()
+		quay.add_child(roadpost);roadpost.position=Vector3(3.4,.10,-2.45)
+		roadpost.make("铸钟山","山路车场")
 	if has_market:quay.breakfast_stall(true)
 	if table_inn and table_crew:quay.set_feast()
 	if worker_signed:quay.seat_regular();launch_lighter()
@@ -181,6 +220,7 @@ func _ready()->void:
 	install_tile(quay,Vector3(-3.67,2.15,-.7),preload("res://art/watch_blue.jpg"),1.0)
 	install_tile(self,Vector3(PORTS[3].x+2.4,2.5,PORTS[3].y+2.3),preload("res://art/watch_kiln.jpg"),1.5)
 	pots=preload("res://kiln_workshop.gd").new();docks[3].add_child(pots);pots.build(quay,works,works==3 and not worker_aboard);pots.fit_loading_line(boat)
+	bread_landing.fit(pots,basket)
 	quay.bind_shore_lights(design.water_mat,pots)
 	fruit_crate=make_fruit_case(boat,Vector3(-1.35,.65,.48));fruit_crate.visible=fruit_reserved
 	fruit_display=make_fruit_case(docks[3],Vector3(.5,.63,1.5));fruit_display.visible=fruit_sold_before
@@ -366,13 +406,14 @@ func lamp_accept_ready()->bool:
 	return lamp_offer and kiln_talk>=.95
 
 func use()->void:
+	if port==3 and bread_landing.age>=0. and bread_landing.age<bread_landing.DURATION:return
 	if is_instance_valid(wishes) and wishes.near_boat():
 		wishes.read_note();return
 	if stage=="sail" and letter_is_current() and absf(speed)<2.6:
 		if letter_stage==0 and pos.distance_to(BERTH)<5.2:
-			move_letter(1);sound.play_cue("grab");say("渡工女儿：信里写着爸爸到家了。双灯窑的窑工会替我捎给爷爷。",4.2);return
+			move_letter(1);sound.play_cue("grab");say("渡工女儿：别折那块油印子，是爸爸吃饼按的。我爷爷一看就懂。双灯窑那位叔叔肯帮我捎。",6.5);return
 		if letter_stage==1 and port==3:
-			move_letter(2);sound.play_cue("load");say("窑工：放心，明早我上山，亲手交给老爷子。你收下这 5 枚运费。",4.5);return
+			move_letter(2);sound.play_cue("load");say("窑工：好，我夹帽子里，忘什么也不能忘了帽子。明早给老爷子。来，五枚船钱。",5.8);return
 	if transfer_left>0.:return
 	if harbor_bell and stage=="sail" and works==0 and port==3 and absf(speed)<2.6 and grain_status!=1 and not worker_aboard and not bread_loaded and not fruit_reserved and not seats.any(func(id): return STOPS[id]==3):
 		if not lamp_offer:
@@ -392,9 +433,11 @@ func use()->void:
 				worker_aboard=false;worker_signed=true;paid_crossings+=1;quay.seat_regular();quay.local_worker.hide();walking_home=true;begin_transfer(worker,worker.global_position);launch_lighter();worker_home.emit();chord.play()
 				home_walk.depart(worker,boat)
 				if fare_scene:fare_scene.begin(true,first_home)
-				say("窑工：这回看得清台阶了。给，今晚的船钱，8 枚。",3.4);return
+				say("窑工：你瞧，哪一级松都看得见了。来，八枚。今晚多谢你等我。" if first_home else "窑工：八枚，今儿数好了。明晚要是听见我喊，给我留个座。",5.3);return
 			if not seats.is_empty():say("先送船上乘客下船，再从木阶换班");return
 			if bread_loaded:say("双灯窑还等着船上的面包");return
+			if fruit_reserved:say("果箱还在船上，双灯窑的人等着收货。");return
+			if letter_stage==1:say("信还在船上，得先交给双灯窑的窑工。");return
 			if delivered()>=3:finish()
 			change_shift.emit();return
 		speed=0;stage="winch";freight=lantern_crate;retry_view_time=0.
@@ -409,10 +452,22 @@ func use()->void:
 	if stage=="sail" and worker_waits_at_kiln() and absf(speed)<2.7:
 		worker_aboard=true;worker.show();pots.buyer.hide();boarding_worker=true;begin_transfer(worker,pots.buyer.global_position);worker_boarded.emit();sound.play_cue("grab")
 		if fare_scene:fare_scene.begin(false,not worker_signed)
-		say("窑工：晚班收工了。劳驾，送我到亮灯的木阶。",3);return
+		say("窑工：我这一身窑灰，坐哪儿都留个印子。我站着吧，劳驾送我到蓝棚木阶。" if not worker_signed else "窑工：今晚没晚吧？老地方，蓝棚木阶。",5.5);return
 	if worker_aboard and seats.size()==1 and port>=0 and STOPS[seats[0]]!=port and not (port==3 and bread_loaded):
 		say("窑工占一席 · 先送船上乘客下船");return
 	super()
+
+func can_board_mountain_truck()->bool:
+	if not harbor_bell or stage!="sail" or pos.distance_to(BERTH)>=5.2 or absf(speed)>=1.5:return false
+	if chart.large or harbour_charter.visible or has_node("ArrivalFilm"):return false
+	if is_instance_valid(wishes) and (wishes.reading or wishes.near_boat()):return false
+	if watching_steps() or watching_kiln() or watching_mirror() or lamp_offer or lamp_landing_age>=0.:return false
+	if is_instance_valid(fare_scene) and fare_scene.active():return false
+	if not seats.is_empty() or worker_aboard or grain_status==1 or works==2 or bread_loaded or fruit_reserved or letter_stage==1:return false
+	return delivered()==0 and not found.has(true) and transfer_left<=0.
+
+func can_start_day_shift()->bool:
+	return stage=="sail" and grain_status==2 and pos.distance_to(BERTH)<5.2 and absf(speed)<2. and seats.is_empty() and not worker_aboard and not bread_loaded and not fruit_reserved and letter_stage!=1 and works!=2
 
 func _unhandled_key_input(e:InputEvent)->void:
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -424,9 +479,11 @@ func _unhandled_key_input(e:InputEvent)->void:
 			if e.keycode in [KEY_ENTER,KEY_KP_ENTER]:request_mirror()
 			elif e.keycode in [KEY_E,KEY_ESCAPE,KEY_Q]:harbour_charter.hide()
 			get_viewport().set_input_as_handled();return
+		if e.keycode==KEY_F and can_board_mountain_truck():
+			get_viewport().set_input_as_handled();mountain_road.emit();return
 		if harbor_bell and chart.large and e.keycode in [KEY_E,KEY_Q,KEY_L]:
 			get_viewport().set_input_as_handled();return
-		if stage=="sail" and grain_status==2 and e.keycode==KEY_L and pos.distance_to(BERTH)<5.2 and absf(speed)<2. and seats.is_empty() and not bread_loaded:
+		if e.keycode==KEY_L and can_start_day_shift():
 			get_viewport().set_input_as_handled();day_shift.emit();return
 		if e.keycode==KEY_ESCAPE and grain_status==1 and not chart.large:save_tow()
 		if stage=="sail" and works==3 and e.keycode==KEY_Q and pos.distance_to(BERTH)<5.2 and absf(speed)<2.7:
@@ -447,6 +504,12 @@ func _physics_process(dt:float)->void:
 	if is_instance_valid(pilots) and not harbour_charter.visible:
 		pilots.tick(dt,pos,works,cam.environment)
 		pilots.swing_bell(bronze,dt)
+		if mirror_built:
+			pilots.reflector.aim(mirror_age)
+			var source:Vector2=pilots.reflector.waterline
+			var rock:Vector3=REEF_DATA[5]
+			reef_materials[5].set_shader_parameter("from_mirror",(source-Vector2(rock.x,rock.z)).normalized())
+			reef_materials[5].set_shader_parameter("mirror",pilots.reflector.cast_amount)
 		pilots.reflect_lights(design.water_mat)
 		pilots.tint_reef_edges(reefs,warning_rings,pos,works==2 and grain_status!=1)
 		if guide_reply_pending and pilots.answered:
@@ -496,6 +559,7 @@ func _physics_process(dt:float)->void:
 	if stage not in ["winch","lighting"]:
 		var previous:=pos
 		super(dt)
+		bread_landing.tick(self,dt)
 		design.water_mat.set_shader_parameter("tug_trace",Vector4(pos.x,pos.y,heading,clampf(speed/5.,0.,1.)))
 		if mirror_built and is_instance_valid(pilots):
 			var rock:Vector3=REEF_DATA[5]
@@ -558,7 +622,7 @@ func _physics_process(dt:float)->void:
 			if lamp_landing_age<.37:offset=docks[3].global_basis*Vector3(-2.32,1.63,3.82)
 			var delivery:=Transform3D(Basis.looking_at(-offset,Vector3.UP),focus+offset)
 			cam.global_transform=delivery.interpolate_with(cam.global_transform,smoothstep(1.61,2.30,lamp_landing_age))
-		if mirror_age>=0. and absf(speed)<1.:
+		if watching_mirror():
 			var focus:Vector3=pilots.reflector.global_position.lerp(Vector3(REEF_DATA[5].x,.3,REEF_DATA[5].z),smoothstep(1.25,2.68,mirror_age)*.67)
 			var off:=Vector3(4.25,2.85,-4.82)
 			var blend:=smoothstep(0.,.45,mirror_age)*(1.-smoothstep(3.45,4.78,mirror_age))
@@ -569,6 +633,7 @@ func _physics_process(dt:float)->void:
 			var response:=Transform3D(Basis.looking_at(boatman-eye,Vector3.UP),eye)
 			cam.global_transform=response
 			chart.hide();port_names[3].hide()
+		bread_landing.frame(self)
 		var waiting_for_letter:=letter_is_current() and letter_stage==0
 		looking_at_steps=retry_view_time<=0. and harbor_bell and works in [0,1,2] and seats.is_empty() and not bread_loaded and not fruit_reserved and grain_status==0 and not waiting_for_letter and letter_motion<0. and pos.distance_to(BERTH)<8. and absf(speed)<1.8 and not chart.large and (works==2 or message_left<=0.)
 		if looking_at_steps:
@@ -663,7 +728,7 @@ func ui_update()->void:
 		if works==1:task.text+="　·　东岸双灯窑取灯"
 		if works==2:deck.text+="　陶灯 → 蓝棚"
 		if works>=2 and pos.distance_to(BERTH)<5.2 and message_left<=0:
-			action.show();action.text="E　系缆安装陶灯" if works==2 else ("E　窑工下船赶夜市" if worker_aboard else "E　靠岸换公路班　 Q 读共建铭")
+			action.show();action.text="E　系缆安装陶灯" if works==2 else ("E　窑工下船赶夜市" if worker_aboard else "E　上岸去东岸货场　 Q 读共建铭")
 
 		if lighter!=null and grain_status==0 and worker_signed:
 			task.text="外港接粮驳"
@@ -673,15 +738,16 @@ func ui_update()->void:
 			if pos.distance_to(net_gate.Gate)<15. and pos.y<net_gate.Gate.y+1.:task.text="旧汊网门　·　"+("灯塔已示意提网" if beacon_unlocked else "鸣螺请提网，或绕东侧白标")
 			deck.text="船尾　"+(["粮袋完好","一袋擦损","两袋擦损","三袋擦损"][clampi(lighter.impacts,0,3)])+("　·　磨坊联运" if mill_trade else "")
 			if pos.distance_to(BERTH)<5.2 and message_left<=0:action.show();action.text="E　递缆卸粮"
-		if grain_status==2 and pos.distance_to(BERTH)<6. and seats.is_empty() and not bread_loaded:
+		if can_start_day_shift():
 			task.text="木阶已系缆 · L 去船坞分早饭" if not (table_inn and table_crew) else "蓝棚木阶 · 谷神长桌已开席"
-		if grain_status==2 and pos.distance_to(BERTH)<5.2 and message_left<=0 and seats.is_empty() and not bread_loaded:
-			action.show();action.text="E 走东岸公路　 L 上岸到晨班　 Q 读共建铭"
+			if message_left<=0:
+				action.show();action.text="E 去东岸货场　 L 上岸到晨班　 Q 读共建铭"
 	if stage=="sail" and fruit_reserved:
 		deck.text+="　·　鲜果 → 双灯窑"
 		if port==3 and message_left<=0.:
 			action.text="E 给窑工卸果箱　+6 枚" if absf(speed)<2.7 else "收桨减速，靠岸卸果箱"
 			action.show()
+		elif pos.distance_to(BERTH)<5.2 and not worker_aboard:action.hide()
 	if stage=="sail" and letter_is_current():
 		task.text="替祖孙捎一封平安信" if letter_stage==0 else "把信交给东岸双灯窑的窑工"
 		if not chart.large:
@@ -714,11 +780,11 @@ func ui_update()->void:
 		if works==3 and worker_aboard:task.text="把晚班窑工送到亮灯的木阶　·　船资 8 枚"
 		action.reset_size();action.position.x=(1280-action.size.x)/2
 
-	if stage=="sail":title.show()
+	if stage=="sail" and harbor_bell:title.show()
 	if is_instance_valid(ferry_guide):
 		ferry_guide.update_view()
 		if stage=="lighting":ferry_guide.hide()
-	if (night_crossing_view() or lamp_landing_age>=0. or (fare_scene and fare_scene.landing and fare_scene.age>=0. and absf(speed)<1.15)) and not chart.large:chart.hide()
+	if (bread_landing.age>=0. or night_crossing_view() or watching_mirror() or lamp_landing_age>=0. or (fare_scene and fare_scene.landing and fare_scene.age>=0. and absf(speed)<1.15)) and not chart.large:chart.hide()
 	if watching_steps():
 		title.hide();guide.hide();deck.hide();chart.hide();task.hide();action.hide();mail_pin.hide()
 		if is_instance_valid(ferry_guide):ferry_guide.hide()
@@ -726,6 +792,9 @@ func ui_update()->void:
 	if is_instance_valid(wishes) and wishes.near_boat():
 		action.text="E　读一读居民留下的纸条";action.show();action.reset_size();action.position.x=(1280-action.size.x)*.5
 		if is_instance_valid(ferry_guide):ferry_guide.hide()
+
+func watching_mirror()->bool:
+	return mirror_age>=0. and absf(speed)<1. and not chart.large and not harbour_charter.visible
 
 func watching_kiln()->bool:
 	return hailed_worker and hail_age>=.72 and hail_age<2.75 and first_passenger_waiting() and absf(speed)<1. and not chart.large and pos.distance_to(BERTH)<9.
@@ -739,7 +808,7 @@ func intro_finished()->bool:
 func update_story_pin()->void:
 	mail_pin.hide()
 	if watching_steps() or watching_kiln() or not harbor_bell or stage!="sail" or chart.large or harbour_charter.visible or grain_status==1:return
-	if lamp_landing_age>=0. or kiln_talk>.12 or not intro_finished():return
+	if bread_landing.age>=0. or lamp_landing_age>=0. or kiln_talk>.12 or not intro_finished():return
 	if not seats.is_empty() or bread_loaded or fruit_reserved:return
 	if first_lamp_crossing() or worker_aboard:return
 	var slow:=absf(speed)<2.6
@@ -770,7 +839,7 @@ func request_mirror()->void:
 
 func fit_mirror(balance:int)->void:
 	mirror_built=true;available_funds=balance;mirror_age=0.
-	pilots.mount_mirror(quay);harbour_charter.hide()
+	pilots.mount_mirror(quay,REEF_DATA[5]);harbour_charter.hide()
 	fire_chime.play();say("船夫：镜子对准了。你看，外弯那块暗礁亮起来了。",4.8)
 
 

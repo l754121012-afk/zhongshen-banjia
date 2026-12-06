@@ -121,39 +121,96 @@ func build_land(start:int,end:int)->void:
 				if p.x<5 or p.x>166: trail=maxf(trail,1-smoothstep(8.0,13.0,absf(p.y)))
 				color=color.lerp(Color("#cdbb91"),trail)
 				surf.set_color(color)
+				var coast_gap:=p.y-cove_path(p.x) if coast_edge(p.x)>19.2 else 60.
+				surf.set_uv(Vector2(p.y-path_z(p.x),coast_gap))
+				surf.set_uv2(Vector2(minf(lane_distance(p),absf(coast_gap)),trail))
 				var dx:=ground(p+Vector2.RIGHT*0.5)-ground(p-Vector2.RIGHT*0.5)
 				var dz:=ground(p+Vector2.DOWN*0.5)-ground(p-Vector2.DOWN*0.5)
 				surf.set_normal(Vector3(-dx,1,-dz).normalized())
 				surf.add_vertex(surface(p)-Vector3.UP*smoothstep(0.90,1,shore)*1.8)
 	var n:=MeshInstance3D.new()
 	n.mesh=surf.commit()
-	var m:=StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo=true
-	m.vertex_color_is_srgb=true
-	m.cull_mode=BaseMaterial3D.CULL_DISABLED
-	if end==40:
-		var shoulder:=ShaderMaterial.new()
-		shoulder.shader=preload("res://lodge_verge_ground.gdshader")
-		shoulder.set_shader_parameter("aggregate",preload("res://art/lodge_gravel.jpg"))
-		n.material_override=shoulder
-	else:n.material_override=m
+	var shoulder:=ShaderMaterial.new()
+	shoulder.shader=preload("res://lodge_verge_ground.gdshader") if start<40 else preload("res://vineyard_trail.gdshader")
+	shoulder.set_shader_parameter("aggregate",preload("res://art/lodge_gravel.jpg"))
+	shoulder.set_shader_parameter("hillside_scrub",preload("res://art/hillside_scrub.jpg"))
+	n.material_override=shoulder
 	add_child(n)
 
+
+# Match the rendered edge of the driving surface, including its shore dip.
+# The undercut and its submerged toe form one continuous three-dimensional bank.
+func shore_profile(p:Vector2, outward:Vector2)->PackedVector3Array:
+	var edge_fraction:=absf(p.y)/(coast_edge(p.x) if p.y>0. else 19.)
+	var rim:=ground(p)-smoothstep(.90,1.,edge_fraction)*1.8
+	var toe:=minf(-3.35,rim-.95)
+	var drift:=sin(p.x*.28+p.y*.17)*.25+cos(p.x*.67-p.y*.35)*.12
+	var mid:=lerpf(rim,toe,.43)
+	var ledge:=p+outward*(.52+drift)
+	var foot:=p+outward*(1.02+drift)
+	return PackedVector3Array([Vector3(p.x,rim,p.y),Vector3(ledge.x,mid,ledge.y),Vector3(foot.x,toe,foot.y)])
+
+func stitch_bank(mesh:SurfaceTool,p:Vector2,q:Vector2,outward:Vector2)->void:
+	var a:=shore_profile(p,outward)
+	var b:=shore_profile(q,outward)
+	for row in 2:
+		var v:=PackedVector3Array([a[row],b[row],a[row+1],a[row+1],b[row],b[row+1]])
+		for first in [0,3]:
+			var normal:Vector3=(v[first+1]-v[first]).cross(v[first+2]-v[first]).normalized()
+			if normal.x*outward.x+normal.z*outward.y<0.:normal=-normal
+			for i in range(first,first+3):
+				mesh.set_normal(normal)
+				mesh.set_color(Color.WHITE)
+				mesh.add_vertex(v[i])
+
+func build_shores()->void:
+	var mesh:=SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for limits:Vector2i in [Vector2i(-16,146),Vector2i(160,204)]:
+		for x in range(limits.x,limits.y):
+			stitch_bank(mesh,Vector2(x,-19.),Vector2(x+1,-19.),Vector2.UP)
+			stitch_bank(mesh,Vector2(x,coast_edge(x)),Vector2(x+1,coast_edge(x+1)),Vector2.DOWN)
+		for x in [limits.x,limits.y]:
+			var shore:=coast_edge(x)
+			for z in range(-19,ceili(shore)):
+				stitch_bank(mesh,Vector2(x,z),Vector2(x,minf(z+1,shore)),Vector2.LEFT if x==limits.x else Vector2.RIGHT)
+	var banks:=MeshInstance3D.new()
+	banks.mesh=mesh.commit()
+	banks.material_override=preload("res://quarry_stone.gd").bedrock("#c4b69c",.67)
+	preload("res://quarry_stone.gd").set_waterline(banks,-2.47)
+	add_child(banks)
 func _ready()->void:
 	var water:=art.box(self,Vector3(94,-2.6,0),Vector3(450,0.25,210),"#65a8ad")
 	var wave:=ShaderMaterial.new()
 	wave.shader=preload("res://coast.gdshader")
 	wave.set_shader_parameter("west_bay",true)
 	water.material_override=wave
+	# Irrigated olive terraces on the far bank frame the aqueduct through its arches.
+	var terraces=preload("res://cultivated_bank.gd")
+	terraces.terrain(self,Vector3(125,-2.7,75),Vector3(27,10.1,17),4,true)
+	terraces.terrain(self,Vector3(71,-2.7,85),Vector3(23,8.4,14),9,false)
 	build_land(-16,40)
 	build_land(40,146)
 	build_land(160,204)
+	build_shores()
+	# Leave the hand-planted inn courtyard and canal parking apron open.
+	for span:Vector2i in [Vector2i(17,39),Vector2i(44,100),Vector2i(127,143)]:
+		var route:=PackedVector2Array()
+		for x in range(span.x,span.y,2):route.append(Vector2(x,path_z(x)))
+		preload("res://coastal_sward.gd").verge(self,route,3.0,span.x)
+	var banks:=PackedVector2Array()
+	for x in range(108,128,2):banks.append(Vector2(x,29.0))
+	preload("res://coastal_sward.gd").verge(self,banks,1.2,744)
 	for x in range(-16,205,3):
 		if x>145 and x<161: continue
-		for side_z in [-18.0,18.0]:
-			if side_z>0.:side_z=coast_edge(x)-1.
-			art.ball(self,Vector3(x,-2.2,side_z),Vector3(6.8,3.5,5),"#b19e81",true)
-			if x%5!=0 and x%4!=0 and (x < -13 or x > 32): art.cypress(self,Vector3(x,0,side_z*0.95),0.95+0.15*abs(x%4))
+		if x%5==0 or x%4==0 or (x>=-13 and x<=32):continue
+		for side in [-1.,1.]:
+			var width:=coast_edge(x) if side>0. else 19.
+			var inset:=2.65+.8*cos(x*.38+side*.9)
+			var p:=Vector2(x,side*(width-inset))
+			var sink:=smoothstep(.90,1.,absf(p.y)/width)*1.8
+			var footing:=surface(p)-Vector3.UP*(sink+.13)
+			art.cypress(self,footing,.95+.15*abs(x%4))
 	# A low causeway joins the two banks beside the old bridge.
 	for i in 14:
 		var x:=146.5+i
@@ -167,9 +224,6 @@ func _ready()->void:
 				art.ball(self,foot+Vector3.UP*1.17,Vector3(0.29,0.35,0.29),Art.GOLD)
 	sign_at(Vector2(143,12),"低潮石堤")
 	sign_at(Vector2(163,12),"低潮石堤")
-	for x in [145.2,160.8]:
-		for z in range(-17,18,3):
-			art.ball(self,Vector3(x,-2.25,z),Vector3(3.8,4.3,5.6),"#ac997c",true)
 	for i in 14:
 		var x:=146.5+i
 		var deck:=art.box(self,Vector3(x,ground(Vector2(x,-2))-0.26,-2),Vector3(1.07,0.52,7.7),"#c8b597")
@@ -223,8 +277,6 @@ func _ready()->void:
 		art.box(stall,Vector3(0,0.72,0),Vector3(2.85,0.16,1.32),Art.WOOD)
 		for j in 5: art.jar(stall,Vector3(-1.1+j*0.53,0.82,0),0.46,"#b06f49")
 		obstacles(Vector2(cx,8.6),Vector2(1.65,0.99))
-	for i in 16:
-		art.ball(self,Vector3(i*9-16,-3.8,-35-i%4*3),Vector3(14,8+i%5,12),"#97a993",true)
 	var lodge:Node3D=town.house(self,Vector3(3,0,14.0),1.55,"#e3d6b8",tiles,lime)
 	lodge.rotation.y=PI
 	preload("res://lodge_verge.gd").new().build(self)
@@ -241,6 +293,7 @@ func _ready()->void:
 		art.cypress(self,surface(GROVE+Vector2(off,4)),1.2)
 	art.box(self,surface(GROVE+Vector2(0,3.5))+Vector3.UP*0.4,Vector3(2.5,0.18,0.6),Art.WOOD)
 	# The hairpins wind between visible rock spurs, with room to crawl around either tip.
+	var coastal_rock:=preload("res://coastal_craft.gd").new()
 	for data in [[68.0,-6.0,11.8],[95.0,6.0,11.8],[119.0,-10.5,6.2]]:
 		var cx:float=data[0]
 		var cz:float=data[1]
@@ -258,7 +311,7 @@ func _ready()->void:
 			continue
 		for k in 5:
 			var p:=Vector2(cx+(k%2)*0.35,cz-span+k*span*0.5)
-			art.ball(self,surface(p)+Vector3.UP*1.35,Vector3(5.0,5.2+k%2,span*0.64),"#ab9b80",true)
+			coastal_rock.outcrop(self,surface(p)+Vector3.UP*1.12,Vector3(5.0,5.2+k%2,span*.64),int(cx)+k)
 		obstacles(Vector2(cx,cz),Vector2(1.9,span+0.5))
 	for x in range(47,140,6):
 		var edge:=Vector2(x,path_z(x)-3.4)

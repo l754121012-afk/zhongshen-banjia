@@ -11,7 +11,7 @@ func line(words:String,x:float,y:float,px:int,col:String=Ink,display:=false,widt
 	draw_string(serif if display else body,Vector2(x,y),words,align,width,px,Color(col))
 func ruled(y:float)->void:draw_line(Vector2(23,y),Vector2(350,y),Color("#b6a787"),1)
 func set_receipt(job)->void:
-	data={"moved":job.bakery_moved,"full":job.signed_level==2,"route":job.route_name(),"wind":job.wind_units(),"condition":floori(job.health),"bonus":job.bell_bonus,"pad":job.pad_tip,"tip":job.rate_tip,"loss":job.decline,"rent":job.HOOD_COST if job.rented else 0,"gross":job.gross,"time":roundi(job.drive_time)}
+	data={"roadside":job.get("roadside")==true,"moved":job.bakery_moved,"full":job.signed_level==2,"route":job.route_name(),"wind":job.wind_units(),"condition":floori(job.health),"bonus":job.bell_bonus,"pad":job.pad_tip,"tip":job.rate_tip,"loss":job.decline,"rent":job.HOOD_COST if job.rented else 0,"gross":job.gross,"time":roundi(job.drive_time)}
 	show();queue_redraw()
 func _draw()->void:
 	if data.is_empty():return
@@ -32,5 +32,5 @@ func _draw()->void:
 	for j in rows.size():
 		line(rows[j][0],25,313+j*25,16,Muted);line(rows[j][1],196,313+j*25,17,Ink,false,149,HORIZONTAL_ALIGNMENT_RIGHT)
 	ruled(401);line("本单净收",25,440,20);line("%d 枚"%(data.gross-data.rent),167,443,32,col,true,179,HORIZONTAL_ALIGNMENT_RIGHT)
-	line(("「这袋新粉，给码头送去。」" if data.moved else "「把第一炉面包端出来吧。」") if data.full else "「粮袋起来了，麦子有救了。」",24,476,16,Muted)
-	ruled(490);line("E　返港",24,519,18,Ink);line("Tab　留在磨坊",194,519,17,Ink)
+	line(("「蓝棚来取面，给伊娅多舀一瓢。　米拉」" if data.moved else "「我那份留块焦边的。　米拉」") if data.full else "「手摇柄我可收起来了。多谢！　米拉」",24,476,16,Muted)
+	ruled(490);line("E　回双弯" if data.roadside else "E　返港",24,519,18,Ink);line("Tab　留在磨坊",194,519,17,Ink)

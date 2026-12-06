@@ -4,13 +4,8 @@ const A=preload("res://workshop.gd")
 const B=preload("res://tide_art.gd")
 var a:=A.new()
 var b:=B.new()
-var mats:Dictionary={}
 func mineral(base:String,mortar:String)->ShaderMaterial:
-	var key:=base+mortar
-	if not mats.has(key):
-		var m:=ShaderMaterial.new();m.shader=preload("res://coastal_masonry.gdshader")
-		m.set_shader_parameter("base",Color(base));m.set_shader_parameter("mortar",Color(mortar));mats[key]=m
-	return mats[key]
+	return preload("res://quarry_stone.gd").blocks(base,mortar)
 func plant(p:Node3D,at:Vector3,seed_value:int,flowers:=true)->void:
 	var g:=a.group(p,at)
 	for j in 7:
@@ -22,9 +17,14 @@ func plant(p:Node3D,at:Vector3,seed_value:int,flowers:=true)->void:
 
 func barrel(p:Node3D,at:Vector3,s:float)->void:
 	var g:=a.group(p,at);g.scale=Vector3.ONE*s
-	a.cyl(g,Vector3.UP*0.65,0.56,0.55,1.30,A.WOOD,12)
-	for y in [0.15,0.95,1.24]:a.cyl(g,Vector3.UP*y,0.57,0.57,0.072,B.INK,12)
-	a.box(g,Vector3.UP*1.32,Vector3(0.85,0.04,0.065),"#b88a59")
+	var shell:=MeshInstance3D.new()
+	shell.mesh=preload("res://dock_joinery.gd").cask();g.add_child(shell)
+	for band:Vector2 in [Vector2(.14,.507),Vector2(.43,.566),Vector2(.90,.560),Vector2(1.19,.507)]:
+		a.cyl(g,Vector3.UP*band.x,band.y,band.y,.052,"#4b5551",18)
+	var head:=a.cyl(g,Vector3.UP*1.292,.460,.460,.036,"#aa8d68",18)
+	head.material_override=preload("res://dock_joinery.gd").wood("#aa8d68")
+	a.cyl(g,Vector3(.18,1.315,.08),.055,.057,.021,"#6c5a40",10)
+
 func cloth(p:Node3D,at:Vector3,width:float,tint:String)->void:
 	var g:=a.group(p,at)
 	for i in 9:
@@ -44,21 +44,28 @@ func windows(p:Node3D,at:Vector3,open:bool,col:String)->void:
 		shutter.rotation.y=j*0.20 if open else 0
 		a.box(shutter,Vector3.ZERO,Vector3(0.44,1.13,0.074),col)
 		for row in 5:a.box(shutter,Vector3(0,-0.4+row*0.19,0.052),Vector3(0.36,0.044,0.040),"#699186")
+
 func villa(p:Node3D,at:Vector3,width:float,height:float,yaw:float,theme:int)->Node3D:
 	var g:=a.group(p,at);g.rotation.y=yaw
 	var depth:=width*0.70
 	var plaster:String=["#ddbd91","#e5d3ad","#cda27e","#e1c89f"][posmod(theme,4)]
-	a.box(g,Vector3(0,height*0.5,0),Vector3(width,height,depth),plaster)
+	var wall:=a.box(g,Vector3(0,height*0.5,0),Vector3(width,height,depth),plaster)
+	wall.material_override=preload("res://harbour_materials.gd").sample(0,plaster,4.5,false,.45)
 	a.box(g,Vector3(0,0.30,0),Vector3(width+0.12,0.60,depth+0.10),"#beac8f")
 	a.box(g,Vector3(0,height-0.10,0),Vector3(width+0.16,0.21,depth+0.15),"#e3d3b2")
-	# Tile runs across a symmetric pitched roof.
-	for flank in [-1,1]:
-		var panel:=a.box(g,Vector3(0,height+0.44,flank*depth*0.26),Vector3(width+0.55,0.23,depth*0.55+0.24),"#b86947")
-		panel.rotation.x=flank*0.30
-		for j in range(1,ceili(width/0.39)+1):
-			var x:= -width/2+j*0.39-0.20
-			a.beam(g,Vector3(x,height+0.48+depth*0.084,0),Vector3(x,height+0.42-depth*0.079,flank*(depth*0.50+0.17)),0.057,"#cd8255")
-	a.beam(g,Vector3(-width*0.53,height+0.56+depth*0.084,0),Vector3(width*0.53,height+0.56+depth*0.084,0),0.12,"#d38e62")
+	var gable:=SurfaceTool.new()
+	gable.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for flank:float in [-1.,1.]:
+		var x:=flank*width*.5
+		var triangle:=[Vector3(x,height-.03,-depth*.5),Vector3(x,height+depth*.24,0),Vector3(x,height-.03,depth*.5)]
+		for k in ([2,1,0] if flank>0. else [0,1,2]):
+			gable.set_normal(Vector3.RIGHT*flank)
+			gable.add_vertex(triangle[k])
+	var ends:=MeshInstance3D.new()
+	ends.mesh=gable.commit()
+	ends.material_override=wall.material_override
+	g.add_child(ends)
+	preload("res://island_pantiles.gd").cover(g,width,depth,height,["#9e6045","#967958","#a76950"][posmod(theme,3)])
 	var front:=depth/2
 	for j in 3:
 		windows(g,Vector3((j-1)*width*0.31,height*0.69,front+0.03),j%2==0 or theme%3!=0,"#327871")
@@ -103,14 +110,19 @@ func outcrop(p:Node3D,at:Vector3,dimensions:Vector3,seed_no:int)->void:
 			else:points=[b,a,Vector3(dimensions.x*.065,dimensions.y*.46,-dimensions.z*.055)]
 			var tone:float=rng.randf_range(.43,.99)
 			for tri in points.size()/3:
-				var n:Vector3=(points[tri*3+1]-points[tri*3]).cross(points[tri*3+2]-points[tri*3]).normalized()
-				if k+1<heights.size() and n.dot(Vector3(a.x,0,a.z))<0:n=-n
-				elif k+1==heights.size() and n.y<0:n=-n
-				for k2 in 3:st.set_color(Color(tone,tone,tone));st.set_normal(n);st.add_vertex(points[tri*3+k2])
+				var geometric:Vector3=(points[tri*3+1]-points[tri*3]).cross(points[tri*3+2]-points[tri*3]).normalized()
+				var outward:=Vector3(a.x,0,a.z) if k+1<heights.size() else Vector3.UP
+				var reverse:=geometric.dot(outward)>0.
+				var normal:=geometric if reverse else -geometric
+				# Godot's front faces wind clockwise. Back faces invert lighting on double-sided rock.
+				for k2 in ([0,2,1] if reverse else [0,1,2]):
+					st.set_color(Color(tone,tone,tone))
+					st.set_normal(normal)
+					st.add_vertex(points[tri*3+k2])
 	var n:=MeshInstance3D.new();n.mesh=st.commit();n.position=at
-	if not mats.has("cliffs"):
-		var shader:=ShaderMaterial.new();shader.shader=preload("res://aegean_cliff.gdshader");shader.set_shader_parameter("tint",Color("#b8a188"));mats["cliffs"]=shader
-	n.material_override=mats["cliffs"];p.add_child(n)
+	n.material_override=preload("res://quarry_stone.gd").bedrock("#c3ac8a")
+	p.add_child(n)
+	preload("res://quarry_stone.gd").set_waterline(n,0.)
 
 func crag(p:Node3D,at:Vector3,scale3:Vector3,seed_no:int)->void:
 	outcrop(p,at,scale3,seed_no)
@@ -118,7 +130,12 @@ func crag(p:Node3D,at:Vector3,scale3:Vector3,seed_no:int)->void:
 func headland_props(p:Node3D)->void:
 	for i in 5:
 		var at:Vector3=[Vector3(208,4.4,-8),Vector3(216,5.8,8.5),Vector3(248.2,8,5.6),Vector3(245,10.9,32),Vector3(229,12.8,54.8)][i]
-		a.prop(p,"garden/tree_oak",at,3.9+(i%3)*.65,i*.83)
+		var oak:=MeshInstance3D.new()
+		oak.mesh=preload("res://lodge_olive.gd").holm_oak(i)
+		oak.position=at
+		oak.rotation.y=i*.83
+		oak.scale=Vector3.ONE*(3.9+(i%3)*.65)*.51
+		p.add_child(oak)
 		a.prop(p,"garden/plant_bushDetailed",at+Vector3(.75,0,.60),.9,i*.43)
 	# A working mill marks the village approach from the offshore channel.
 	var mill:=a.group(p,Vector3(249.8,8.0,-7.9))
@@ -209,17 +226,46 @@ func hill_village(p:Node3D)->void:
 	batch(set)
 	headland_props(p)
 
-func batch(root:Node3D)->void:
-	# Static decorative pieces share meshes and materials. Batch each group in local space.
+func batch(root:Node3D,draw_distance:=0.,margin:=0.)->void:
+	# Only consume static leaves we can represent without losing their render state.
+	# Surface-owned materials travel with the mesh, including multi-surface trees.
 	var inverse:=root.global_transform.affine_inverse()
 	var buckets:Dictionary={}
-	for n:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
-		if n.mesh==null or n.material_override==null:continue
-		var key:=Vector2i(n.mesh.get_instance_id(),n.material_override.get_instance_id())
-		if not buckets.has(key):buckets[key]=[n.mesh,n.material_override,[]]
-		buckets[key][2].append(inverse*n.global_transform)
-	for child in root.get_children():child.free()
-	for entry:Array in buckets.values():
-		var multi:=MultiMesh.new();multi.transform_format=MultiMesh.TRANSFORM_3D;multi.mesh=entry[0];multi.instance_count=entry[2].size()
-		for i in multi.instance_count:multi.set_instance_transform(i,entry[2][i])
-		var n:=MultiMeshInstance3D.new();n.multimesh=multi;n.material_override=entry[1];root.add_child(n)
+	var descendants:=root.find_children("*","Node3D",true,false)
+	descendants.reverse()
+	for child in descendants:
+		if child.get_child_count()>0 or child.get_script()!=null:continue
+		var piece:=child as MeshInstance3D
+		if piece==null:
+			if child.get_class()==&"Node3D":child.free()
+			continue
+		if piece.mesh==null or not piece.is_visible_in_tree() or piece.material_overlay!=null:continue
+		var overridden:=false
+		if piece.material_override==null:
+			for surface in piece.get_surface_override_material_count():
+				if piece.get_surface_override_material(surface)!=null:overridden=true;break
+		if overridden:continue
+		# Shoreline heights belong to the original geometry instance. Retain it
+		# so the tide line stays at its authored elevation when the coast is packed.
+		if piece.has_meta(&"dry_quarry_finish"):continue
+		var key:=[piece.mesh,piece.material_override,piece.cast_shadow,piece.layers]
+		if not buckets.has(key):buckets[key]=[]
+		buckets[key].append(inverse*piece.global_transform)
+		piece.free()
+	for key:Array in buckets:
+		var poses:Array=buckets[key]
+		var multi:=MultiMesh.new()
+		multi.transform_format=MultiMesh.TRANSFORM_3D
+		multi.mesh=key[0]
+		multi.instance_count=poses.size()
+		for i in poses.size():multi.set_instance_transform(i,poses[i])
+		var group:=MultiMeshInstance3D.new()
+		group.multimesh=multi
+		group.material_override=key[1]
+		group.cast_shadow=key[2]
+		group.layers=key[3]
+		root.add_child(group)
+	if draw_distance>0.:
+		for geometry:GeometryInstance3D in root.find_children("*","GeometryInstance3D",true,false):
+			geometry.visibility_range_end=draw_distance
+			geometry.visibility_range_end_margin=margin

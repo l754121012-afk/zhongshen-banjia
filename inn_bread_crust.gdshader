@@ -3,6 +3,7 @@ render_mode cull_disabled;
 uniform vec4 baked_gold:source_color=vec4(.75,.42,.17,1.);
 uniform vec4 split_crust:source_color=vec4(.91,.71,.45,1.);
 uniform vec4 crumb:source_color=vec4(.90,.77,.56,1.);
+uniform float dipped=0.0;
 varying vec3 loaf;
 varying vec2 tear;
 float hash(vec3 p) {
@@ -33,5 +34,8 @@ void fragment() {
 	flesh=mix(flesh,crust,smoothstep(.82,.98,tear.x));
 	ALBEDO=mix(crust,flesh,tear.y);
 	ROUGHNESS=mix(.79,.96,tear.y);
-	SPECULAR=.20;
+	float soaked=dipped*(1.-smoothstep(.037+.016*mottling,.057+.022*mottling,loaf.y));
+	ALBEDO=mix(ALBEDO,ALBEDO*vec3(.84,.38,.19),soaked*.82);
+	ROUGHNESS=mix(ROUGHNESS,.39,soaked);
+	SPECULAR=.20+.17*soaked;
 }

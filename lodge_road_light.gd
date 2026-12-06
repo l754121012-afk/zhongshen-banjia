@@ -1,5 +1,7 @@
 extends Node3D
 
+const Daylight:=preload("res://island_daylight.gd")
+
 var atmosphere:Environment
 var daylight:DirectionalLight3D
 var original_sun_angle:Vector3
@@ -77,16 +79,18 @@ func sample_height(p:Vector2)->float:
 	if absf(p.x-3.)<4.90 and absf(p.y-9.)<2.90:h=maxf(h,.091)
 	return h
 
-func follow(dt:float,truck:Node3D,road_view:bool,airborne:bool)->void:
+func follow(dt:float,truck:Node3D,road_view:bool,airborne:bool,breakfast_shift:=false)->void:
 	var p:=Vector2(truck.global_position.x,truck.global_position.z)
 	var target:=1.-smoothstep(32.,49.,p.distance_to(ground.LODGE)) if road_view else 0.
-	if blend==0. and target==0.:return
 	blend=move_toward(blend,target,dt*3.)
-	daylight.rotation_degrees=original_sun_angle.lerp(Vector3(-36.,-57.,0.),blend)
-	daylight.light_color=light.lerp(Color("#ffe1b4"),blend*.67)
-	daylight.light_energy=lerpf(sun_power,sun_power*1.23,blend)
+	# One sun bearing for the breakfast drive, including the road outside
+	# the village. Nearby changes in haze never rotate the truck's shadow.
+	daylight.rotation_degrees=Vector3(-37.,Daylight.BREAKFAST_BEARING,0.) if road_view and breakfast_shift else original_sun_angle
+	if blend==0. and target==0. and not visible:return
+	daylight.light_color=light.lerp(Color("#ffead0"),blend*.5)
+	daylight.light_energy=lerpf(sun_power,sun_power*1.015,blend)
 	atmosphere.ambient_light_color=ambient.lerp(Color("#c0ccda"),blend)
-	atmosphere.ambient_light_energy=lerpf(ambient_power,ambient_power*.67,blend)
+	atmosphere.ambient_light_energy=lerpf(ambient_power,ambient_power*1.04,blend)
 	atmosphere.fog_light_color=fog.lerp(Color("#b7cbd6"),blend*.83)
 	atmosphere.fog_density=lerpf(fog_density,fog_density*.53,blend)
 	atmosphere.adjustment_enabled=use_original_grade or blend>.001

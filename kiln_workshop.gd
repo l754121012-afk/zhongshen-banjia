@@ -54,13 +54,13 @@ func build(lamps,step:int,waiting:bool)->void:
 	clay=lamps.lantern(tray,Vector3(-.25,.66,0));clay.visible=step<=1
 	for j in 2:
 		art.cyl(tray,Vector3(.52,.78,.16-j*.30),.12,.14,.24,"#a96649",12)
-	turning=art.group(self,Vector3(5.31,1.68,1.02))
+	turning=art.group(self,Vector3(6.05,1.68,1.25))
 	art.cyl(turning,Vector3.UP*.32,.30,.39,.64,"#84684e",10)
 	wheel=art.group(turning)
 	art.cyl(wheel,Vector3.UP*.72,.52,.53,.14,"#bc996e",18)
 	art.jar(wheel,Vector3.UP*.82,.60,"#bd825b")
 	potter=art.courier(self);preload("res://zephyr_people.gd").new().costume(potter,"miller")
-	potter.position=Vector3(5.97,1.68,1.34);potter.rotation.y=-PI/2;potter.scale=Vector3.ONE*.82
+	potter.position=Vector3(6.54,1.68,1.55);potter.rotation.y=-PI/2;potter.scale=Vector3.ONE*.96
 	buyer=art.courier(self,true);preload("res://kiln_commuter.gd").new().dress(buyer)
 	buyer.position=Vector3(1.66,.39,.48);buyer.rotation.y=-PI*.57;buyer.scale=Vector3.ONE*.82;buyer.visible=waiting
 	var hand:=buyer.get_node("ArmR") as Node3D
@@ -103,7 +103,7 @@ func tend_load(dt:float,t:float,offer:bool,carrying:bool,progress:float)->void:
 	wheel.rotation.y=fmod(wheel.rotation.y+.72*dt*(1.-tending),TAU)
 	tending=move_toward(tending,1. if offer or carrying else 0.,dt*1.9)
 	var walk:=smoothstep(0.,1.,tending)
-	potter.position=Vector3(5.97,1.68,1.34).lerp(Vector3(4.94,1.69,-.45),walk)
+	potter.position=Vector3(6.54,1.68,1.55).lerp(Vector3(4.94,1.69,-.45),walk)
 	potter.rotation.y=lerp_angle(-PI/2.,-2.15,walk)
 	var stride:=sin(tending*TAU*1.6)*sin(tending*PI)
 	potter.get_node("LegL").rotation.x=.43*stride

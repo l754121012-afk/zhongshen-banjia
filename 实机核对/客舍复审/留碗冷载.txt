@@ -1,3 +1,0 @@
-Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
-
-COLD_BREAKFAST true piece (1.675, 1.07, 9.925) bowl (1.66, 0.87, 9.91) basket (0.77, 0.85, 10.23) wallet 14

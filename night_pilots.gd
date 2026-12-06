@@ -17,6 +17,7 @@ var reply:=AudioStreamPlayer3D.new()
 var reflector:Node3D
 const PilotHead:=preload("res://sail_pilot_head.gd")
 var heads:Array[Node3D]=[]
+var shutter_sounds:Array[AudioStreamPlayer3D]=[]
 var home_port:=Vector2.ZERO
 var base_fog:=0.
 var clock:=0.
@@ -51,6 +52,15 @@ func build(quay:Node3D,environment:Environment)->void:
 		var head:=PilotHead.new();add_child(head);heads.append(head)
 		head.position=n.position
 		head.build(n,target-Vector2(n.position.x,n.position.z),waterlight)
+		var sound:=AudioStreamPlayer3D.new()
+		n.add_child(sound)
+		sound.position.y=1.24
+		sound.stream=preload("res://audio/pilot_shutters.wav")
+		sound.pitch_scale=1.06-i*.034
+		sound.volume_db=-9.
+		sound.unit_size=11.
+		sound.max_distance=32.
+		shutter_sounds.append(sound)
 	add_child(reply);reply.position=quay.position+Vector3.UP*2.
 	reply.stream=preload("res://audio/bronze_reply.wav");reply.unit_size=18.;reply.max_distance=95.
 
@@ -63,7 +73,7 @@ func call_from(p:Vector2)->void:
 func tick(dt:float,p:Vector2,works:int,environment:Environment)->void:
 	clock+=dt
 	var corridor:=1.-smoothstep(6.,16.,absf(p.y-16.))
-	environment.fog_enabled=true;environment.fog_density=base_fog+corridor*.019
+	environment.fog_enabled=true;environment.fog_density=base_fog+corridor*.0026
 	if wave>=0.:
 		wave+=dt
 		if wave>bell_delay and not answered:answered=true;reply.play()
@@ -75,6 +85,8 @@ func tick(dt:float,p:Vector2,works:int,environment:Environment)->void:
 		var pass_age:=fposmod(crest_age,2.95)
 		var crest:=0.0
 		if works==2 and wave>=0.:
+			# One mechanical catch on the first return sweep, from the lantern itself.
+			if crest_age>=0. and crest_age<dt:shutter_sounds[i].play()
 			if crest_age>=0.:crest=smoothstep(0.,.14,pass_age)*(1.-smoothstep(.28,.74,pass_age))
 			# Once the last shutter is open, the reflected sweep runs back towards the quay.
 			light*=lerpf(1.,.58+.42*crest,smoothstep(starts[0],starts[0]+.23,wave))
@@ -103,6 +115,7 @@ func swing_bell(bell:Node3D,dt:float)->void:
 
 func reflect_lights(water:ShaderMaterial)->void:
 	water.set_shader_parameter("mirror_on",is_instance_valid(reflector))
+	if is_instance_valid(reflector):reflector.illuminate(water)
 	for i in POINTS.size():
 		var pt:Vector2=POINTS[i]+Vector2(0,1.7)
 		water.set_shader_parameter("pilot_"+str(i),Vector3(pt.x,pt.y,brightness[i]))
@@ -116,20 +129,17 @@ func tint_reef_edges(reefs:Array[Vector3],rings:Array[Node3D],p:Vector2,carrying
 		var danger:=1.-smoothstep(2.5,7.5,clearance) if carrying_lamp else 1.
 		var color:=Color("#8e7881").lerp(Color("#ffc1a5"),danger)
 		var mat:StandardMaterial3D=rings[i].material_override
-		mat.albedo_color=color
+		mat.albedo_color=Color(color,lerpf(.22,.55,danger))
 		mat.emission=color
 		mat.emission_energy_multiplier=lerpf(.16,1.25,danger)
 
 
-func mount_mirror(quay:Node3D)->void:
+func mount_mirror(quay:Node3D,rock:Vector3)->void:
 	if is_instance_valid(reflector):return
 	var mount:=craft.group(quay,Vector3(3.36,.20,-1.19))
 	craft.cyl(mount,Vector3.UP*.12,.30,.35,.24,"#526d69",16)
 	craft.beam(mount,Vector3.UP*.20,Vector3.UP*1.42,.065,"#b29463")
-	reflector=craft.group(mount,Vector3.UP*1.40)
-	reflector.look_at(Vector3(-4.,.30,19.),Vector3.UP,true)
-	var plate:=craft.cyl(reflector,Vector3.ZERO,.39,.42,.10,"#a88755",36);plate.rotation.x=PI/2.
-	var pane:=craft.ball(reflector,Vector3(0,0,.065),Vector3(.67,.67,.08),"#8fbcc4")
-	var silver:=StandardMaterial3D.new();silver.albedo_color=Color("#aac6bc");silver.emission_enabled=true;silver.emission=Color("#ffe39b");silver.emission_energy_multiplier=.78;silver.metallic=.65;silver.roughness=.24;pane.material_override=silver
-	var edge:=craft.ring(reflector,Vector3(0,0,.074),.37,.032,"#d4af6b");edge.rotation.x=PI/2.
-	for side in [-1,1]:craft.ball(reflector,Vector3(side*.40,0,0),Vector3.ONE*.12,"#b7995b")
+	reflector=preload("res://quay_mirror.gd").new()
+	mount.add_child(reflector)
+	reflector.position=Vector3.UP*1.40
+	reflector.build(Vector3(rock.x,-.45,rock.z),rock.y+.63)

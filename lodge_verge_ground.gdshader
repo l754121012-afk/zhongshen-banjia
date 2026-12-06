@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
-uniform sampler2D aggregate : repeat_enable, filter_linear_mipmap_anisotropic;
+#include "res://road_soil.gdshaderinc"
+
 uniform vec4 wheelbed : source_color = vec4(.49,.365,.251,1.);
 uniform vec4 limestone : source_color = vec4(.86,.755,.58,1.);
 uniform vec4 thyme : source_color = vec4(.22,.33,.16,1.);
@@ -79,8 +80,13 @@ void fragment(){
 	float herbage=spine*patches*right_of_way*(1.-track)*(1.-.25*yard);
 	vec3 crushed_grass=mix(vec3(.125,.123,.037),meadow,.47);
 	stone=mix(stone,crushed_grass,smoothstep(.10,.78,herbage)*.87);
-	vec3 prior=pow(max(COLOR.rgb,vec3(.001)),vec3(2.2));
-	ALBEDO=mix(mix(stone,meadow,verge),prior,smoothstep(29.,40.,p.x));
+	RoadSoil soil=sample_road_soil(p,track*(1.-smoothstep(26.,40.,p.x)));
+	stone=mix(stone,soil.dust,.36);
+	meadow=mix(meadow,soil.turf,.39);
+	// The village apron gives way to the real road mask. All three terrain
+	// chunks carry the same two lane offsets and the same driveable-yard weight.
+	vec3 field=vineyard_trail(UV,UV2,soil);
+	ALBEDO=mix(mix(stone,meadow,verge),field,smoothstep(26.,40.,p.x));
 	float grit=fine.r*(1.-verge)*.016;
 	vec3 n=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
 	vec3 grad=cross(dFdy(VERTEX),n)*dFdx(grit)+cross(n,dFdx(VERTEX))*dFdy(grit);

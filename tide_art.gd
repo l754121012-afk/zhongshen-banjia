@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Quarry=preload("res://quarry_stone.gd")
 const Finish=preload("res://harbour_materials.gd")
 const Art=preload("res://workshop.gd")
 const SALT:="#e4d2ac"
@@ -52,19 +53,22 @@ func water(p:Node3D,point:Vector3,size:Vector3,dark:String,bright:String)->Node3
 	m.material_override=shader
 	return m
 
-func arch(p:Node3D,base:Vector3,radius:float,spring:float,depth:float,yaw:=0.0)->Node3D:
+func arch(p:Node3D,base:Vector3,radius:float,spring:float,depth:float,yaw:=0.0,water_elevation:float=-1000.)->Node3D:
 	var root:=art.group(p,base)
 	root.rotation.y=yaw
 	var thick:=clampf(radius*0.22,0.42,1.24)
 	for side in [-1,1]:
-		art.box(root,Vector3(side*(radius+thick/2),spring/2,0),Vector3(thick,spring,depth),SALT)
-		art.box(root,Vector3(side*(radius+thick/2),spring,0),Vector3(thick+0.23,0.23,depth+0.18),STONE)
+		var pier:=art.box(root,Vector3(side*(radius+thick/2),spring/2,0),Vector3(thick,spring,depth),SALT)
+		pier.material_override=Quarry.blocks("#b9aa90","#807768")
+		preload("res://quarry_stone.gd").set_waterline(pier,water_elevation)
+		var capital:=art.box(root,Vector3(side*(radius+thick/2),spring,0),Vector3(thick+0.23,0.23,depth+0.18),STONE)
+		capital.material_override=Quarry.blocks("#c8b596","#918373",false)
 	for j in 13:
 		var a:=PI*(j+0.5)/13
 		var mid:=radius+thick*0.5
 		var stone:=art.box(root,Vector3(cos(a)*mid,spring+sin(a)*mid,0),Vector3(2*mid*tan(PI/26)+0.05,thick,depth),SALT if j%3 else "#cbb794")
 		stone.rotation.z=a+PI/2
-		stone.material_override=Finish.sample(0,SALT if j%3 else "#c3ae8d",3.6,true,0.59)
+		stone.material_override=Quarry.blocks("#d8c6a4" if j%3 else "#baa88e","#978772",false)
 	return root
 
 func flag(p:Node3D,point:Vector3,color:String)->Node3D:

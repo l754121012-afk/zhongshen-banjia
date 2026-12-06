@@ -12,7 +12,7 @@ func build(parent:Node3D,art)->void:
 		var angle:=i*TAU/27.
 		var at:=Vector3(cos(angle),0,sin(angle))*(66.+i%5*2.9)
 		var h:=8.3+i%7*3.3+sin(i*1.72)*3.
-		var ruin:=i%3==1
+		var ruin:=i in [3,11,20]
 		var peak:=h*.42-2.8 if ruin else maxf(1.6,h*.46-2.2)
 		range_mesh(at,angle+PI*.5+.33*sin(i*2.1),Vector2(10.+5.*(i%4)/3.,6.6+2.*(i%3)),peak,i,ruin,false)
 		if ruin:
@@ -25,12 +25,12 @@ func build(parent:Node3D,art)->void:
 	var massif:=MeshInstance3D.new()
 	massif.name="MoonlitHeadlands"
 	massif.mesh=stone.commit()
-	var rock:=StandardMaterial3D.new()
-	rock.vertex_color_use_as_albedo=true;rock.vertex_color_is_srgb=true
-	rock.roughness=.98
+	var rock:=ShaderMaterial.new()
+	rock.shader=preload("res://night_rock_strata.gdshader")
 	massif.material_override=rock
 	massif.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(massif)
+	preload("res://night_quarters.gd").new().build(parent)
 
 func range_mesh(at:Vector3,angle:float,span:Vector2,h:float,seed_value:int,shelf:bool,far_bank:bool)->void:
 	var path:=PackedVector3Array()
@@ -54,12 +54,18 @@ func range_mesh(at:Vector3,angle:float,span:Vector2,h:float,seed_value:int,shelf
 				height=lerpf(h,height,smoothstep(.72,1.62,shelf_dist))
 			point.y=lerpf(-2.8,height,smoothstep(0.,.25,minf(1.-absf(u),1.-absf(v))))
 			path.append(at+point)
+	var ridge_normals:=PackedVector3Array()
+	for j in rows:
+		for i in columns:
+			var side:=path[j*columns+mini(i+1,columns-1)]-path[j*columns+maxi(i-1,0)]
+			var depth:=path[mini(j+1,rows-1)*columns+i]-path[maxi(j-1,0)*columns+i]
+			ridge_normals.append(depth.cross(side).normalized())
 	var tint:=Color("#708198") if far_bank else Color("#586778").lerp(Color("#6a687c"),(seed_value%4)/5.)
 	for j in rows-1:
 		for i in columns-1:
 			var a:=j*columns+i
-			face(path[a],path[a+1],path[a+columns],tint)
-			face(path[a+1],path[a+columns+1],path[a+columns],tint)
+			bank_face(path,ridge_normals,Vector3i(a,a+1,a+columns),tint)
+			bank_face(path,ridge_normals,Vector3i(a+1,a+columns+1,a+columns),tint)
 	# Join the submerged perimeter to a common underside, closing each solid.
 	var foot:=Vector3(at.x,-4.2,at.z)
 	for i in columns-1:
@@ -77,3 +83,11 @@ func face(a:Vector3,b:Vector3,c:Vector3,tint:Color)->void:
 	var normal:=(c-a).cross(b-a).normalized()
 	for p:Vector3 in [a,b,c]:
 		stone.set_normal(normal);stone.set_color(tint);stone.add_vertex(p)
+
+func bank_face(points:PackedVector3Array,normals:PackedVector3Array,ids:Vector3i,tint:Color)->void:
+	var a:=points[ids.x]
+	var facet:=(points[ids.z]-a).cross(points[ids.y]-a).normalized()
+	for id in [ids.x,ids.y,ids.z]:
+		stone.set_normal(normals[id].lerp(facet,.31).normalized())
+		stone.set_color(tint)
+		stone.add_vertex(points[id])

@@ -56,7 +56,7 @@ func build(dock)->void:
 		signs.append(dock.text_world(station,Vector3(0,2.0,0),"",Color("#ffe3ab") if i==0 else Color("#bce5df"),.008))
 
 func refresh(stock:int,inn:bool,crew:bool)->void:
-	basket.visible=carried or stock>0
+	basket.visible=carried or (stock>0 and not (inn and crew))
 	for i in 2:
 		var fed:=inn if i==0 else crew
 		plates[i].visible=fed
@@ -72,7 +72,7 @@ func return_basket(stock:int,inn:bool,crew:bool)->void:
 
 func prompt(dock)->String:
 	var c:Vector2i=dock.player_cell
-	if c.y==6 and c.x in [1,3] and dock.meal_stock>0 and not carried:return "E 领一篮热面包　 Q 随夜船出港"
+	if not carried and c.y==6 and c.x in [1,3] and dock.meal_stock>0 and not (dock.table_inn and dock.table_crew):return "E 领一篮热面包　 Q 随夜船出港"
 	if not carried:return ""
 	if c==INN and not dock.table_inn:return "E 给客舍跑堂 · 往后每篮早餐多收 3 枚"
 	if c==CREW and not dock.table_crew:return "E 给码头工班 · 往后解缆前可请人装压舱铁"
@@ -81,10 +81,14 @@ func prompt(dock)->String:
 func interact(dock)->bool:
 	var c:Vector2i=dock.player_cell
 	if not carried:
-		if dock.meal_stock<=0 or c.y!=6 or c.x not in [1,3]:return false
+		if dock.meal_stock<=0 or (dock.table_inn and dock.table_crew) or c.y!=6 or c.x not in [1,3]:return false
 		carried=true;basket.reparent(dock.courier,false);basket.position=Vector3(0,.87,.45)
 		refresh(dock.meal_stock,dock.table_inn,dock.table_crew)
-		dock.sound.play_cue("grab");dock.message("伊娅：「头一炉刚好一篮。先送给谁，你来定。」",3.7);return true
+		var handoff:="别抓篮底，烫！客舍那桌和码头工班都空着肚子，你看先顾哪头。"
+		if dock.table_inn:handoff="工头的那篮我扣着呢。掀开布看看，还冒气吧？"
+		elif dock.table_crew:handoff="这篮给客舍。跑堂的来瞧了三回，自己一口饭还没吃呢。"
+		dock.sound.play_cue("grab");dock.message("伊娅：「"+handoff+"」",5.4)
+		return true
 	if c not in [INN,CREW]:return false
 	var inn:=c==INN
 	if (inn and dock.table_inn) or (not inn and dock.table_crew):
@@ -95,11 +99,12 @@ func interact(dock)->bool:
 	dock.table_served.emit("inn" if inn else "crew")
 	return_basket(dock.meal_stock,dock.table_inn,dock.table_crew)
 	dock.sound.play_cue("win")
-	dock.message("跑堂：「这炉我天天订，每篮再添三枚！」" if inn else "工头：「以后把镜车装好来喊我，压舱铁我们来绑！」",4.5)
+	var reply:="跑堂：「边上那块焦的给我留着。往后每篮多给你三枚，就照今早这么烤。」" if inn else "工头：「喂，手上的绳油擦擦再拿！往后装好镜车就叫我们，压舱铁我们来绑。」"
 	salute_left=3.8;guest_focus=stations[0 if inn else 1].position+Vector3.UP
 	if dock.table_inn and dock.table_crew:
 		dock.public_quay.set_feast(true);dock.feast_view=4.15
-		dock.message("两桌合席 · 街坊在木阶旁立起了谷神长桌",4.3)
+		reply="跑堂：「把桌子拼过去吧，一道吃！明儿照送，每篮我给你多添三枚。」" if inn else "工头：「给客舍那桌也挪个位！吃完喊我绑压舱铁，省得你再爬上爬下。」"
+	dock.message(reply,6.2)
 	var actor:=actors[0 if inn else 1]
 	var nod:=create_tween()
 	nod.tween_property(actor,"rotation:x",.20,.22);nod.tween_property(actor,"rotation:x",0.,.42)

@@ -1,5 +1,6 @@
 shader_type spatial;
 uniform sampler2D stone : repeat_enable, filter_linear_mipmap_anisotropic;
+#include "res://quarry_limestone.gdshaderinc"
 uniform float floor_y;
 varying vec3 world;
 varying vec3 face;
@@ -20,6 +21,8 @@ void fragment(){
 	vec3 block=mix(vec3(.24,.19,.135),vec3(.51,.413,.293),.18+.39*id+.36*fine);
 	block=mix(block,vec3(.32,.282,.207),joint*.83);
 	float edge=smoothstep(footing-.023,footing+.039,height);
+	vec3 section=quarry_section(stone,world,face,.64);
+	block=quarry_limestone(block,section,face.y,0.);
 	vec3 face_color=mix(block,limestone,edge);
 	float damp=(1.-smoothstep(-.04,.31,height))*smoothstep(.29,.68,broad);
 	ALBEDO=mix(face_color,face_color*vec3(.56,.63,.57),damp);

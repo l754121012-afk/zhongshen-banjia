@@ -29,7 +29,7 @@ var beacon_unlocked:=false
 var traffic:=preload("res://styx_traffic.gd").new()
 var arrivals:Dictionary={}
 var destinies:Array[Node3D]=[]
-const WISHES:=["好久没听见这里的回声了。","窑里的火，还等着我。","给岸上的人带一颗石榴。","这一次，我自己挑面具。"]
+const WISHES:=["听见没？我只拨了一下，台底下倒有人替我接了三声。","双灯窑到了！劳驾松松手，我袖口勾住船沿了。","喏，带个石榴上岸。要是酸，你可别说是我挑的。","演了一晚上别人。这回逛果园，我想戴张自己喜欢的脸。"]
 const GIFTS:=["鸣螺时平息横流","近礁持续显形","带着果篮，船速稍慢","演出结束后去果园"]
 var docks:Array[Node3D]=[]
 var quay_lights:Array[Node3D]=[]
@@ -38,6 +38,9 @@ var guests:Array[Node3D]=[]
 var bobbers:Array[Node3D]=[]
 var reefs:Array[Vector3]=[]
 var reveal:Array[float]=[]
+var soundings:Array[MeshInstance3D]=[]
+var wash_strength:=PackedFloat32Array()
+var reef_materials:Array[ShaderMaterial]=[]
 var warning_rings:Array[Node3D]=[]
 var coins:Array[Vector2]=[]
 var found:Array[bool]=[]
@@ -99,12 +102,7 @@ func _ready()->void:
 	moonlight.light_color=Color("#c4ceeb");moonlight.light_energy=0.69;moonlight.shadow_enabled=true;moonlight.directional_shadow_max_distance=65;add_child(moonlight)
 	design.horizon(self);create_stations();create_channel();boat=design.ferry(self)
 	basket=art.group(boat,Vector3(-.90,.70,.42))
-	var hamper:=art.cyl(basket,Vector3.UP*.22,.42,.53,.42,"#a17b50",12)
-	for j in 3:art.ring(basket,Vector3.UP*(.12+j*.12),.42+j*.05,.035,"#d1ac72")
-	var arch:=art.ring(basket,Vector3.UP*.49,.34,.045,"#bf9c64");arch.rotation.x=PI/2
-	for j in 4:
-		var loaf:=art.ball(basket,Vector3((j%2-.5)*.38,.46,(j/2-.5)*.30),Vector3(.44,.28,.31),"#d6a463",true)
-		art.box(loaf,Vector3.UP*.45,Vector3(.38,.07,.08),"#edcf93")
+	preload("res://zephyr_bakery_goods.gd").new().ferry_load(basket)
 	basket.visible=bread_loaded
 	traffic.active_beacon=beacon_unlocked;add_child(traffic);build_destinies()
 	for i in 4:guests.append(design.ghost(self,i,TINTS[i]))
@@ -130,8 +128,10 @@ func build_destinies()->void:
 					var note_shape:=design.glow(gift,Vector3(j*0.42,0.7+(j%3)*0.41,0),Vector3(.28,.21,.24),"#9eeed6",1.05)
 					art.beam(gift,note_shape.position,note_shape.position+Vector3.UP*0.51,0.028,Night.GILT)
 			1:
-				for j in 4:design.flame(gift,Vector3((j%2)*1.2,0,(j/2)*1.1),"#ffb16f")
-				design.lamp(gift,Vector3.UP*2,"#ffc485",3.4,7)
+				gift.position=Vector3(6.68,1.68,2.78)
+				gift.scale=Vector3.ONE*.58
+				for j in 4:design.flame(gift,Vector3((j%2)*1.12,0,(j/2)*.90),"#ffb16f")
+				design.lamp(gift,Vector3.UP*2,"#ffc485",.68,3.4)
 			2:
 				art.box(gift,Vector3.UP*0.25,Vector3(1.62,0.45,1.08),Night.COPPER)
 				for j in 6:design.glow(gift,Vector3((j%3-1)*.42,.58,(j/3-.5)*.42),Vector3.ONE*.44,"#e39377",0.48)
@@ -145,13 +145,25 @@ func create_channel()->void:
 	for rock:Vector3 in REEF_DATA:
 		reefs.append(rock);reveal.append(0)
 		var shoal:=art.group(self,Vector3(rock.x,-0.69,rock.z))
-		var main:=art.ball(shoal,Vector3.UP*0.26,Vector3(rock.y*1.65,1.45,rock.y*1.5),"#596071",true)
-		main.rotation.y=rock.x
-		for j in 3:
-			var a:=j*TAU/3
-			art.ball(shoal,Vector3(cos(a)*rock.y*0.64,0.18,sin(a)*rock.y*0.64),Vector3(0.94,0.83,1.21),"#65727a",true)
+		reef_materials.append(preload("res://reef_outcrop.gd").build(shoal,rock))
 		var edge:=art.ring(shoal,Vector3.UP*0.20,rock.y+0.63,0.056,"#e8ab98")
 		edge.material_override=design.emission("#ffc1a5",1.25);edge.hide();warning_rings.append(edge)
+		var plane:=PlaneMesh.new()
+		var span:float=2.*(rock.y+2.5)
+		plane.size=Vector2(span,span)
+		var sounding:=MeshInstance3D.new()
+		sounding.mesh=plane
+		sounding.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var wash:=ShaderMaterial.new()
+		wash.shader=preload("res://reef_soundings.gdshader")
+		wash.set_shader_parameter("shoal",Vector2(rock.x,rock.z))
+		wash.set_shader_parameter("boundary",rock.y+.63)
+		sounding.material_override=wash
+		shoal.add_child(sounding)
+		sounding.position.y=.152
+		sounding.hide()
+		soundings.append(sounding)
+		wash_strength.append(0.)
 	for point:Vector2 in COIN_DATA:
 		coins.append(point);found.append(false);coin_reveal.append(0)
 		var token:=art.group(self,Vector3(point.x,0.16,point.y))
@@ -163,12 +175,17 @@ func style(l:Label,fsize:int,bg:String)->void:
 	l.add_theme_font_override("font",face);l.add_theme_font_size_override("font_size",fsize);l.add_theme_color_override("font_color",Color("#f7e9cd"))
 	var box:=StyleBoxFlat.new();box.bg_color=Color(bg);box.set_corner_radius_all(8);box.content_margin_left=13;box.content_margin_right=13;box.content_margin_top=7;box.content_margin_bottom=7
 	l.add_theme_stylebox_override("normal",box)
+var wake_card:=preload("res://route_cab_card.gd").new()
+
 func build_hud()->void:
 	add_child(hud)
 	for l in [title,task,guide,action,bill,deck]:hud.add_child(l);style(l,16,"#192b39ef")
+	for label in [title,task,guide,action,deck]:
+		wake_card.dress(label,"title" if label==title else ("action" if label==action else "note"))
 	title.position=Vector2(24,20);title.add_theme_font_size_override("font_size",23);title.text="卡戎的夜班　/　冥河渡客"
 	task.position=Vector2(24,72);deck.position=Vector2(24,119)
 	guide.position=Vector2(24,651);guide.text="W S 划行 / 倒船　 A D 掌舵　 空格 鸣螺探浅　 E 停靠　 Q 选乘客　 Tab 展开航图　 Esc 返回"
+	preload("res://harbour_speech.gd").bind(action)
 	action.position=Vector2(420,566)
 	bill.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;bill.position=Vector2(360,158);bill.custom_minimum_size.x=560;bill.add_theme_font_size_override("font_size",21)
 	hud.add_child(chart);chart.mouse_filter=Control.MOUSE_FILTER_IGNORE;chart.face=face;chart.state=self;chart.set_large(false)
@@ -227,10 +244,12 @@ func use()->void:
 	for i in seats.duplicate():
 		if STOPS[i]==port:
 			seats.erase(i);states[i]=2;chord.play();moved=true
-			say(GUESTS[i]+"：「"+WISHES[i]+"」",2.6)
+			say(GUESTS[i]+"：「"+WISHES[i]+"」",4.7)
 	if port==3 and bread_loaded:
-		bread_loaded=false;bread_delivered=true;basket.reparent(docks[3],false);basket.position=Vector3(1.1,.54,1.64)
-		basket_delivered.emit();chord.play();say("窑工：「是西湾第一炉的香气。」　捎货费 +%d 已入钱包"%bread_fare,3.75)
+		bread_loaded=false;bread_delivered=true;land_bread()
+		basket_delivered.emit();chord.play()
+		var receipt:="灯匠：我也在这儿下。师傅，您的饼到了！这回可别忙得忘了吃。　捎货费 +%d" if moved else "窑工：慢点放，我两只手上都是泥。好，就搁这儿。　捎货费 +%d"
+		say(receipt%bread_fare,5.5)
 		moved=true
 	if moved:
 		sync_guests();port_cool=0.24
@@ -243,6 +262,10 @@ func use()->void:
 	var guest:int=can[posmod(int(manifests[port]),can.size())];states[guest]=1;seats.append(guest);speed=0;port_cool=0.27
 	sound.play_cue("grab");say(GUESTS[guest]+"登船 · 前往"+NAMES[STOPS[guest]],1.35)
 	sync_guests()
+func land_bread()->void:
+	basket.reparent(docks[3],false)
+	basket.position=Vector3(1.1,.54,1.64)
+
 func pulse()->void:
 	if pulse_charge<0.99:say("向前划行，海螺便会再次共鸣",0.95);return
 	pulse_charge=0;pulse_age=0;pulse_origin=pos;horn.play()
@@ -256,6 +279,12 @@ func finish()->void:
 	stage="signed";speed=0;chord.play();bill.show()
 	bill.text="冥河末班　·　夜渡收班\n\n送达 %d / 4 位　船资 %d 枚\n遗钱 %d　稳渡小费 %d　全员抵达 %d\n\n夜班合计　%d 枚\n%s\nE 领取回公路　　R 再开一班"%[delivered(),delivered()*24,coins_pay,gratuity,16 if delivered()==4 else 0,total,"灯匠赠灯 · 下次日班潜水增加 8 秒氧气" if states[1]==2 else "码头已录入夜班航册"]
 	if bread_delivered:bill.text+="\n西湾面包捎货费 %d 枚已单独入账"%bread_fare
+
+	var bonus:=16 if delivered()==4 else 0
+	var report:=[["送客船资","%d 枚"%(delivered()*24)],["遗钱","%d 枚"%coins_pay],["稳渡小费","%d 枚"%gratuity],["全员抵达","%d 枚"%bonus]]
+	var detail:="灯匠赠灯 · 下次日班潜水多 8 秒" if states[1]==2 else ""
+	if bread_delivered:detail+=("　" if not detail.is_empty() else "")+"捎货费 %d 枚已另付"%bread_fare
+	preload("res://route_receipt.gd").present(bill,"冥河末班","渡税亭　/　夜渡收班","已送达 %d / 4 位乘客"%delivered(),report,total,detail,"E　领取回公路　　 R　再开一班")
 
 func next_harbour()->Vector2:
 	if not seats.is_empty():
@@ -349,10 +378,23 @@ func pose(dt:float,turn:float)->void:
 	for i:int in arrivals.keys():
 		var transit:Dictionary=arrivals[i]
 		var t:=minf(1.0,float(transit.t)+dt/1.35);transit.t=t
-		var goal:=Vector3(4.22,1.1,0.86 if i%2 else -0.86)
+		var goal:=Vector3(3.97,.89,1.91) if i==1 else Vector3(4.22,1.1,.86 if i%2 else -.86)
 		guests[i].position=Vector3(transit.from).lerp(goal,smoothstep(0,1,t))+Vector3.UP*(sin(t*PI)*0.69)
 		guests[i].rotation.y=lerp_angle(guests[i].rotation.y,0.2,1-exp(-dt*5))
 		if t>=1:arrivals.erase(i)
+	for i in soundings.size():
+		var strength:=minf(1.,reveal[i])
+		wash_strength[i]=move_toward(wash_strength[i],strength,dt*3.8)
+		reef_materials[i].set_shader_parameter("sounding",wash_strength[i])
+		var surface:=soundings[i]
+		surface.visible=wash_strength[i]>.005
+		if surface.visible:
+			var rock:=reefs[i]
+			var clearance:=pos.distance_to(Vector2(rock.x,rock.z))-rock.y
+			var wash:ShaderMaterial=surface.material_override
+			wash.set_shader_parameter("reading",wash_strength[i])
+			wash.set_shader_parameter("urgency",1.-smoothstep(2.5,7.5,clearance))
+			wash.set_shader_parameter("arrival",wash_strength[i])
 	for i in coins.size():
 		coin_shapes[i].visible=not found[i] and coin_reveal[i]>0
 		if coin_shapes[i].visible:coin_shapes[i].rotation.y=waves*2.3;coin_shapes[i].position.y=0.10+0.13*sin(waves*2)
@@ -365,6 +407,12 @@ func pose(dt:float,turn:float)->void:
 	cam_target=cam_target.lerp(target,1-exp(-dt*5.8))
 	var offset:=-dir*13.3+Vector3.UP*5.9+Vector3(-dir.z,0,dir.x)*2.2
 	cam.position=cam_target+offset;cam.look_at(cam_target)
+	if stage=="signed":
+		var quay:=Vector3(PORTS[0].x,0.,PORTS[0].y)
+		var moored:=boat.position.lerp(quay,.32)+Vector3.UP*1.25
+		cam.position=moored+Vector3(8.4,4.7,-8.8)
+		cam.look_at(moored)
+		cam.look_at(moored+cam.global_basis.x*1.9)
 	chart.queue_redraw()
 
 func ui_update()->void:
@@ -393,6 +441,17 @@ func ui_update()->void:
 	action.visible=stage=="sail" and not action.text.is_empty()
 	action.reset_size();action.position.x=(1280-action.size.x)/2
 	guide.visible=stage=="sail";task.visible=stage=="sail";deck.visible=stage=="sail";chart.visible=stage=="sail"
+
+	if stage=="sail" and not ("harbor_bell" in self and get("harbor_bell")):
+		var briefing:=wake_card.reading(str([delivered(),seats,bread_loaded]),time)
+		title.visible=time<6.5 or chart.large
+		task.visible=briefing or chart.large
+		task.position.y=72. if title.visible else 24.
+		guide.visible=time<6.5 or chart.large
+		deck.visible=chart.large or not seats.is_empty() or bread_loaded
+		deck.position.y=(task.position.y+47.) if task.visible else 24.
+		chart.visible=chart.large or time<6.5 or pulse_age<3.
+		if chart.large:action.hide()
 
 func _exit_tree()->void:
 	if is_instance_valid(melody):

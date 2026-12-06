@@ -42,7 +42,9 @@ func detail(house:Node3D,is_press:bool,is_inn:=false)->void:
 	if is_press:
 		press_lean_to()
 		press_door_steps(house)
-	if is_inn:inn_kitchen()
+	if is_inn:
+		inn_kitchen()
+		preload("res://inn_kitchen_oven.gd").new().build(house)
 	var material:=StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo=true
 	material.roughness=.93
@@ -209,10 +211,7 @@ func inn_kitchen()->void:
 		box(Vector3(x,.70,.67),Vector3(.10,1.40,.11),"#88684d")
 		box(Vector3(x,.12,.67),Vector3(.18,.24,.19),"#c6b495")
 	box(Vector3(2.06,1.35,.67),Vector3(1.56,.13,.13),"#75543f")
-	for i in 3:
-		pottery(Vector3(1.65,.78+i*.042,.29),.173,.079,"#c8b393")
-	pottery(Vector3(2.03,.77,.13),.116,.20,"#b57e50")
-	pottery(Vector3(2.42,.77,.22),.17,.26,"#927a59")
+	for i in 3:pottery(Vector3(1.45,.78+i*.032,.24),.10,.052,"#bca588")
 
 	# The yard wall faces across the table. A crock of water, nested plates
 	# and a drying cloth sit on its inside ledge, below the guest's eyeline.

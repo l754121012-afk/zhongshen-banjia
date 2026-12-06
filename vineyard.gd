@@ -70,6 +70,7 @@ var receipt_on_paper:=false
 var caption_style:StyleBox
 var ordinary_title:StyleBox
 var lodge_header:=false
+var breakfast_daylight:=false
 var info:=Label.new()
 var controls:=Label.new()
 var traffic:=preload("res://cape_traffic.gd").new()
@@ -93,6 +94,10 @@ var dock_order:Node3D
 var dock_earnings:=0
 var night_earnings:=0
 var bell_record:Dictionary={}
+var orchard_tools:Dictionary={}
+var mill_vane_read:=false
+var mountain_wind_order:Dictionary={}
+var family_bay:=true
 var bell_done:=false
 var bell_padding:=false
 var bell_song:=false
@@ -195,10 +200,16 @@ func read_postmarks()->void:
 	var profile:=ConfigFile.new()
 	if profile.load(postmark_file())!=OK:return
 	bell_blessed=profile.get_value("bell","blessed",false);bell_letter=clampi(profile.get_value("bell","letter",0),0,2)
+	mill_vane_read=profile.get_value("orchard","mill_vane_read",false)
+	orchard_tools=profile.get_value("orchard","tools",{})
 	bell_record=profile.get_value("bell","run",{});bell_done=profile.get_value("bell","done",false);bell_padding=profile.get_value("bell","padding",false);bell_song=profile.get_value("bell","song",false)
+	family_bay=bool(profile.get_value("bell","family_bay",bell_record.get("ferry_story",false)))
+	var saved_wind=profile.get_value("westwind","mountain_order",{})
+	if saved_wind is Dictionary:mountain_wind_order=saved_wind
 	var tracking=profile.get_value("travel","tracked",{})
 	if tracking is Dictionary:travel_ui.selection=tracking
 	spring.load_state(profile)
+	coast.road_order=profile.get_value("coast","road_order",{})
 	day_best=maxi(0,int(profile.get_value("port","day_best",0)));night_best=maxi(0,int(profile.get_value("port","night_best",0)))
 	north_beacon=bool(profile.get_value("port","north_beacon",false));diver_lamp=bool(profile.get_value("port","diver_lamp",false))
 
@@ -281,16 +292,21 @@ func close_book()->void:
 		else:open_bell()
 
 func file_postmarks()->void:
+	coast.snapshot(self)
 	var profile:=ConfigFile.new()
 	if profile.load(postmark_file())==OK:
 		day_best=maxi(day_best,int(profile.get_value("port","day_best",0)));night_best=maxi(night_best,int(profile.get_value("port","night_best",0)))
 		north_beacon=north_beacon or bool(profile.get_value("port","north_beacon",false));diver_lamp=diver_lamp or bool(profile.get_value("port","diver_lamp",false))
+	profile.set_value("bell","family_bay",family_bay)
 	profile.set_value("bell","blessed",bell_blessed);profile.set_value("bell","letter",bell_letter)
+	profile.set_value("orchard","tools",orchard_tools)
+	profile.set_value("orchard","mill_vane_read",mill_vane_read)
 	profile.set_value("bell","run",bell_record);profile.set_value("bell","done",bell_done);profile.set_value("bell","padding",bell_padding);profile.set_value("bell","song",bell_song)
 	profile.set_value("wishes","accepted",known_jobs)
 	profile.set_value("wishes","wine_delivered",wine_delivered)
 	profile.set_value("travel","tracked",travel_ui.selection)
 	spring.save_state(profile)
+	if not coast.road_order.is_empty():profile.set_value("coast","road_order",coast.road_order)
 	profile.set_value("port","day_best",day_best);profile.set_value("port","night_best",night_best)
 	profile.set_value("port","north_beacon",north_beacon);profile.set_value("port","diver_lamp",diver_lamp)
 	profile.set_value("westwind","wallet",wind_wallet)
@@ -299,6 +315,7 @@ func file_postmarks()->void:
 	profile.set_value("westwind","charge",wind_last_charge)
 	profile.set_value("westwind","runs",wind_runs)
 	profile.set_value("westwind","bell",wind_bell)
+	profile.set_value("westwind","mountain_order",mountain_wind_order)
 	profile.set_value("westwind","bread_waiting",bread_waiting)
 	profile.set_value("westwind","bread_shipments",bread_shipments)
 	profile.set_value("line","supper_income",lamp_supper_bonus)
@@ -360,22 +377,24 @@ const ArrivalFilm=preload("res://arrival_film.gd")
 var arrival_history:Dictionary={}
 
 func road_arrival()->bool:
+	if coast.restoring:return false
 	if stage!="pickup" or not is_instance_valid(freight):return false
 	if bread_waiting and freight_route==3:return false
 	if bread_waiting and freight_route==1:
 		return ArrivalFilm.play(self,"road_bread",cam,[
-			[bread_sites[0],1.,Vector3(3.,1.6,4.2),"伊娅：客舍的早饭，就指着这篮刚出炉的面包。"],
-			[truck,1.1,Vector3(-4.,2.6,5.8),"从东岸码头接货。一路把面包送到月桂客舍。","接下公路班"]])
+			[bread_sites[0],1.,Vector3(3.,1.6,4.2),"伊娅：客舍昨儿把空篮子都给我送回来了，生怕我忘记他们的早饭。"],
+			[truck,1.1,Vector3(-4.,2.6,5.8),"伊娅：篮子搁东岸码头了。劳你捎去月桂客舍。","接下公路班"]])
 	if returning or wind_job:
 		return ArrivalFilm.play(self,"return" if not wind_job else "tower_wind",cam,[
 			[freight,.65,Vector3(2.8,1.65,4.4),"集市收摊了。客舍托人留的睡榻，还在路边。" if not wind_job else "灯塔等着换班，客舍把最后一袋风留给了它。"],
 			[truck,1.,Vector3(4.7,2.7,6.),"先把车尾靠过来，我们好一起抬。","回到驾驶座"]])
 	return ArrivalFilm.play(self,"wine",cam,[
-		[freight,.65,Vector3(3.1,1.8,4.7).rotated(Vector3.UP,PI*2./3.),"酒庄的人已经把酒坛搬出了地窖。"],
-		[truck,1.,Vector3(4.8,2.7,5.8),"神庙还在等酒。把车尾靠到取货处吧。","回到驾驶座"]])
+		[freight,.65,Vector3(3.1,1.8,4.7).rotated(Vector3.UP,PI*2./3.),"酒农：你来得巧，我刚把这两坛挪出来，腰还直不起来呢。"],
+		[truck,1.,Vector3(4.8,2.7,5.8),"酒农：车屁股朝我。酒神能搬家，神庙那帮人可不肯少喝一杯。","回到驾驶座"]])
 
 func book_select(index:int)->void:
 	if not knows(index) and not (index==8 and bell_done):return
+	breakfast_daylight=index==8 and returning_to_lodge()
 	board.hide()
 	if index==8 and bell_done:
 		if returning_to_lodge():office_action(4)
@@ -395,11 +414,67 @@ func book_select(index:int)->void:
 func open_bell()->void:
 	if is_instance_valid(dock_order):return
 	board.hide();bell_selected=true;zephyr_selected=false;night_selected=false
-	dock_order=preload("res://bell_first.gd").new();dock_order.record=bell_record;dock_order.fitted=bell_padding;dock_order.previously_paid=bell_done;dock_order.letter_history=bell_letter
+	dock_order=preload("res://bell_first.gd").new();dock_order.mill_working=wind_runs>0;dock_order.tool_memory=orchard_tools;dock_order.record=bell_record;dock_order.fitted=bell_padding;dock_order.previously_paid=bell_done;dock_order.letter_history=bell_letter
+	dock_order.family_bay=family_bay
 	dock_order.checkpoint.connect(save_bell);dock_order.completed.connect(record_bell)
+	dock_order.canal_turnoff.connect(enter_canal_from_highway,CONNECT_DEFERRED)
+	dock_order.mill_turnoff.connect(visit_mill_from_highway,CONNECT_DEFERRED)
 	enter_harbour_job()
 
+func leave_roadside_scene()->void:
+	fade_quay_crossing()
+	return_from_tide_dock(0,false)
+	hide();title.get_parent().hide();process_mode=Node.PROCESS_MODE_DISABLED
+	# Release the entire old valley or workshop before loading the other one.
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+var coast:=preload("res://coast_calls.gd").new()
+const CANAL_RETURN:=preload("res://coast_calls.gd").PORT
+func enter_canal_from_highway()->void:
+	if not bell_selected or not is_instance_valid(dock_order):return
+	bell_record["canal_stop"]=true;file_postmarks()
+	return_from_tide_dock(0,false)
+	await get_tree().process_frame
+	coast.enter(self)
+
+func resume_canal_visit()->void:
+	coast.resume(self)
+
+func at_coast_return()->bool:
+	return coast.berth(self)=="highway"
+
+func return_to_highway()->void:
+	if spring.active:spring.leave(false)
+	if bell_record.get("rolling_canal",false):
+		bell_record["yaw"]=float(bell_record.get("yaw",0.))+PI
+	bell_record.erase("rolling_canal");bell_record.erase("canal_stop");file_postmarks();open_bell()
+
+func visit_mill_from_highway()->void:
+	if not bell_selected or not is_instance_valid(dock_order):return
+	await leave_roadside_scene()
+	open_westwind()
+
+func save_mill_work(state:Dictionary)->void:
+	if not bell_record.get("mill_stop",false):return
+	known_jobs|=1<<3
+	mountain_wind_order=state.duplicate(true)
+	bell_record["mill_run"]=true;file_postmarks()
+
+func save_mill_approach(state:Dictionary)->void:
+	bell_record["mill_approach"]=state;file_postmarks()
+
+func return_from_mill()->void:
+	if dock_order.borrowed_truck and not dock_order.assessed:dock_order.save_mill_work()
+	if bell_record.get("rolling_mill",false):
+		bell_record["yaw"]=float(bell_record.get("yaw",0.))+PI
+	bell_record.erase("rolling_mill");bell_record.erase("mill_approach")
+	bell_record.erase("mill_stop");bell_record.erase("mill_run");file_postmarks()
+	await leave_roadside_scene()
+	open_bell()
+
 func save_bell(run:Dictionary)->void:
+	orchard_tools=run.get("tool_roll",orchard_tools).duplicate(true)
 	bell_record=run.duplicate(true);file_postmarks()
 
 func record_bell(song:bool,integrity:float,bought:bool)->void:
@@ -412,27 +487,10 @@ func _ready()->void:
 	read_postmarks()
 	var env:=WorldEnvironment.new()
 	env.environment=Environment.new()
-	env.environment.background_mode=Environment.BG_SKY
-	var atmosphere:=ProceduralSkyMaterial.new()
-	atmosphere.sky_top_color=Color("#5b94bf")
-	atmosphere.sky_horizon_color=Color("#c2dce2")
-	atmosphere.ground_horizon_color=Color("#b4cfcf")
-	atmosphere.ground_bottom_color=Color("#739799")
-	env.environment.sky=Sky.new()
-	env.environment.sky.sky_material=atmosphere
-	env.environment.background_color=Color("#c5dfe0")
-	env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color=Color("#e3e7dc")
-	env.environment.ambient_light_energy=0.62
-	env.environment.fog_enabled=true
-	env.environment.fog_light_color=Color("#c7d7ce")
-	env.environment.fog_density=0.004
-	add_child(env)
 	var sun:=DirectionalLight3D.new()
-	sun.rotation_degrees=Vector3(-49,-36,0)
-	sun.light_energy=0.99
-	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=104
+	const Daylight:=preload("res://island_daylight.gd")
+	Daylight.install(sun,env.environment,Daylight.EAST_ROAD_BEARING)
+	add_child(env)
 	add_child(sun)
 	add_child(land)
 	add_child(lodge_light);lodge_light.build(sun,env.environment,land)
@@ -481,6 +539,9 @@ func _ready()->void:
 	add_station(Map.CELLAR,"酒庄取货")
 	add_station(Map.STEPS,"正阶交酒")
 	add_station(Map.SIDE,"侧院交酒")
+	var mountain_sign:=preload("res://mill_road_sign.gd").new()
+	add_child(mountain_sign);mountain_sign.position=land.surface(WIND_DOCK+Vector2(-12.,3.6))
+	mountain_sign.make("铸钟山公路","双弯 · 磨坊")
 	for stop:Vector2 in [WIND_DOCK,Map.GROVE,Map.LODGE]:
 		var marker:=art.group(self,land.surface(stop))
 		art.ring(marker,Vector3.UP*.13,3.2,.075,"#e8bc60")
@@ -494,11 +555,21 @@ func _ready()->void:
 	update_pose(1)
 	update_ui()
 	update_stations()
+	coast.install_signs(self)
 	add_child(free_look);add_child(travel_ui);travel_ui.setup(self,free_look)
 	if OS.get_cmdline_user_args().has("--spring-river-trial") and knows(6):call_deferred("book_select",6)
+	elif OS.get_cmdline_user_args().has("--kiln-bread") and bread_waiting and freight_route==2:call_deferred("kiln_bread_trial")
+	elif OS.get_cmdline_user_args().has("--mill-handover") and knows(3):call_deferred("mill_handover_trial")
 	elif OS.get_cmdline_user_args().has("--lodge-breakfast") and returning_to_lodge():call_deferred("book_select",8)
 	elif OS.get_cmdline_user_args().has("--blue-quay-crossing") and bell_done:call_deferred("book_select",8)
+	elif bell_record.get("canal_stop",false):call_deferred("resume_canal_visit")
+	elif bell_record.get("mill_stop",false):call_deferred("open_westwind")
 	elif not FileAccess.file_exists(postmark_file()) or not bell_record.is_empty():call_deferred("open_bell")
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready() and bell_record.get("canal_stop",false):
+		if spring.active:spring.stamp()
+		else:file_postmarks()
 
 func build_ui()->void:
 	var layer:=CanvasLayer.new()
@@ -538,6 +609,7 @@ func build_ui()->void:
 	layer.add_child(port_caption);port_caption.position=Vector2(260,543);port_caption.custom_minimum_size.x=760
 	port_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;port_caption.add_theme_font_override("font",typeface);port_caption.add_theme_font_size_override("font_size",20)
 	var back:=StyleBoxFlat.new();back.bg_color=Color("#193941ed");back.set_corner_radius_all(6);back.content_margin_top=9;back.content_margin_bottom=9
+	preload("res://harbour_speech.gd").bind(port_caption)
 	port_caption.add_theme_stylebox_override("normal",back);caption_style=back;port_caption.hide()
 	receipt.hide()
 	ordinary_title=title.get_theme_stylebox("normal")
@@ -771,9 +843,9 @@ func sign_order()->void:
 	var bonus:=22 if gate_passed else 0
 	var cost:=8 if strap_paid else 0
 	ledger.append(fare+tip+bonus+quay_tip-cost)
-	wind_wallet+=maxi(0,ledger.back());produce();file_postmarks()
+	wind_wallet+=maxi(0,ledger.back());produce()
 	stage="signed"
-	wine_delivered=true;known_jobs|=1;file_postmarks()
+	wine_delivered=true;known_jobs|=1
 	receipt.text="%s签收  ·  %s  %s %d%%\n%s运费 %d × %d%% = %d   +   小费 %d" % [exit_name,"★".repeat(stars),condition_grade(),floori(health),landing_note,base,percent,fare,tip]
 	if bonus: receipt.text+="  +  乘风赏金 %d" % bonus
 	if quay_tip: receipt.text+="  +  正中软垫 %d" % quay_tip
@@ -786,6 +858,8 @@ func sign_order()->void:
 	update_shift_receipt()
 	receipt.show()
 
+	file_postmarks()
+
 func update_shift_receipt()->void:
 	if stage!="signed":return
 	receipt.text=receipt_base
@@ -796,7 +870,25 @@ func update_shift_receipt()->void:
 		if dock_earnings+night_earnings>0:receipt.text+="　含港务委托共 %d 枚"%(road_pay+dock_earnings+night_earnings)
 		receipt.text+="　·　R 重新出车"
 
+func start_harbour_road()->void:
+	if bell_record.get("canal_stop",false):
+		return_to_highway();return
+	if bell_record.is_empty():
+		bell_record={"step":"drive","return_trip":true,"from_quay":true,"first_worked":true,"yaw":PI}
+		file_postmarks()
+	open_bell()
+
+func sail_to_mountain()->void:
+	if not night_selected or not is_instance_valid(dock_order) or not dock_order.can_board_mountain_truck():return
+	await leave_roadside_scene()
+	start_harbour_road()
+
+func by_mountain_exit()->bool:
+	return bell_done and stage in ["pickup","signed"] and freight_route!=3 and not is_instance_valid(porter) and pos.distance_to(WIND_DOCK+Vector2(-12.,0.))<4.8 and absf(speed)<1.6
+
 func interact()->void:
+	if by_mountain_exit():
+		start_harbour_road();return
 	if bread_waiting and stage in ["drive","pickup","signed"] and absf(speed)<1.8 and not is_instance_valid(porter):
 		if freight_route==1 and pos.distance_to(WIND_DOCK)<6.0:
 			freight_route=3;bread_case.get_node("LaurelSprig").visible=laurel_carried;bread_case.show();delivery_message="面包已上车　·　沿海岸返回月桂客舍";delivery_time=2.4
@@ -805,7 +897,7 @@ func interact()->void:
 			laurel_carried=true;bread_case.get_node("LaurelSprig").show();delivery_message="月桂叶已包好　·　客舍加付 2 枚";delivery_time=3.2
 			file_postmarks();audio.play_cue("load");return
 		if freight_route==3 and pos.distance_to(Map.LODGE)<6.0:
-			delivery_message="客舍早餐已签收　+%d 枚"%((8 if laurel_carried else 6)+(2 if market_open else 0)+(3 if table_inn else 0));delivery_time=5.
+			delivery_message="客舍早餐已签收　+%d 枚"%((8 if laurel_carried else 6)+(2 if market_open else 0)+(3 if table_inn else 0));delivery_time=7.5
 			last_breakfast_laurel=laurel_carried
 			inn_table.get_node("LaurelSprig").visible=last_breakfast_laurel
 			if laurel_carried:laurel_income+=2;wind_wallet+=2;laurel_carried=false
@@ -951,6 +1043,7 @@ func open_tide_dock(night:=false,commission:=false,from_bell:=false)->void:
 		dock_order.bell_boarding=from_bell;dock_order.letter_stage=bell_letter;dock_order.letter_progress.connect(record_bell_letter);dock_order.harbor_bell=bell_done;dock_order.harbor_song=bell_song
 		dock_order.fruit_reserved=spring.night_stock;dock_order.fruit_sold_before=spring.night_sales>0;dock_order.fruit_signed.connect(spring.kiln_signed)
 		dock_order.day_shift.connect(lamp_day_shift)
+		dock_order.mountain_road.connect(sail_to_mountain,CONNECT_DEFERRED)
 		dock_order.grain_status=grain_status;dock_order.grain_origin=grain_position;dock_order.helm_origin=grain_helm
 		dock_order.saved_yaw=grain_heading;dock_order.barge_yaw=barge_heading;dock_order.barge_velocity=barge_velocity;dock_order.grain_bumps=grain_bumps;dock_order.mill_trade=wind_level>0
 		dock_order.grain_progress.connect(record_grain_progress);dock_order.grain_signed.connect(record_grain_delivery)
@@ -989,12 +1082,14 @@ func fade_quay_crossing()->void:
 
 func start_lamp_watch()->void:
 	fade_quay_crossing()
-	return_from_tide_dock(0)
+	return_from_tide_dock(0,false)
+	if bell_record.get("canal_stop",false):bell_record["coast_role"]="night";file_postmarks()
 	if lamp_step==0:save_lamp(1)
 	open_tide_dock(true)
 	if lamp_step!=2 and not worker_ticket and grain_status!=1:dock_order.depart_blue_quay()
 
 func lamp_day_shift()->void:
+	if bell_record.get("canal_stop",false):bell_record["coast_role"]="day";file_postmarks()
 	fade_quay_crossing()
 	return_from_tide_dock(dock_order.total if dock_order.stage=="signed" else 0)
 	open_tide_dock(false,true)
@@ -1048,17 +1143,63 @@ func record_worker_home()->void:
 func lamp_road_shift()->void:
 	fade_quay_crossing()
 	return_from_tide_dock(dock_order.total if dock_order.stage=="signed" else 0)
+	if bell_record.get("canal_stop",false):
+		bell_record.erase("coast_previous");bell_record["coast_role"]="farm"
 	if stage=="signed" and bread_waiting and freight_route in [0,1,3]:resume_signed_after_bread=true;receipt.hide();stage="pickup"
 	pos=WIND_DOCK-Vector2(2.5,0);heading=PI;camera_yaw=PI;speed=0;altitude=land.ground(pos)
 	if bread_waiting and freight_route==0:office_action(1);office.hide()
 	delivery_message="船夫系好缆绳 · 东岸木阶到了";delivery_time=2.5
 	update_pose(1.)
 
+# Standalone rehearsal starts on the same delivery pad as the campaign.
+func kiln_bread_trial()->void:
+	arrival_history["night_freight"]=true
+	open_tide_dock(true)
+	if not is_instance_valid(dock_order):return
+	var ferry=dock_order
+	ferry.pos=ferry.PORTS[3]+Vector2(-1.8,-1.4)
+	ferry.port=ferry.nearest_port()
+	ferry.heading=.86
+	ferry.view_heading=ferry.heading
+	ferry.first_look=0.
+	ferry.states[1]=1
+	ferry.seats.append(1)
+	ferry.sync_guests()
+	ferry.pose(1.,0.)
+	ferry.say("灯匠：就是这家。师傅，把接篮子的绳放下来！",5.2)
+	ferry.ui_update()
+
+func mill_handover_trial()->void:
+	var profile:=ConfigFile.new()
+	if profile.load(postmark_file())!=OK:return
+	var packed_wind:int=profile.get_value("mill_trial","wind",0)
+	if packed_wind not in [74,88]:return
+	arrival_history["mill"]=true
+	book_select(3)
+	if not is_instance_valid(dock_order):return
+	dock_order.retry_from_bank()
+	dock_order.pos=dock_order.Terrain.MILL_PORT
+	dock_order.altitude=dock_order.land.ground(dock_order.pos)
+	dock_order.charge=float(packed_wind)
+	dock_order.notify_time=0.
+
 func open_westwind()->void:
 	if is_instance_valid(dock_order) or stage not in ["pickup","signed"] or is_instance_valid(porter):return
 	board.hide()
 	zephyr_selected=true
 	dock_order=preload("res://zephyr_job.gd").new()
+	dock_order.approach_record=bell_record.get("mill_approach",{}).duplicate(true)
+	dock_order.rolling_arrival=bell_record.get("rolling_mill",false)
+	dock_order.approach_saved.connect(save_mill_approach)
+	dock_order.roadside=bell_record.get("mill_stop",false)
+	dock_order.vane_read=mill_vane_read
+	dock_order.vane_tested.connect(func():mill_vane_read=true;file_postmarks())
+	dock_order.tools_returned=orchard_tools.get("phase",0)==preload("res://orchard_tool_roll.gd").Phase.SAFE
+	dock_order.orchard_clue=bell_record.get("tool_roll",orchard_tools).get("clue",false)
+	dock_order.mill_run=mountain_wind_order.duplicate(true)
+	dock_order.resume_loan=bell_record.get("mill_run",false)==true
+	dock_order.mill_run_saved.connect(save_mill_work)
+	dock_order.roadside_loaded=dock_order.roadside and not bell_record.get("return_trip",false)
 	dock_order.wallet=wind_wallet
 	dock_order.season=wind_runs
 	dock_order.bakery_moved=hearth_moved
@@ -1074,8 +1215,11 @@ func rent_hood()->void:
 	if not zephyr_selected or dock_order.rented or dock_order.stage!="offer":return
 	var cost:int=dock_order.HOOD_COST
 	var paid:=wind_wallet>=cost
-	if paid:wind_wallet-=cost;file_postmarks()
+	if paid:wind_wallet-=cost
 	dock_order.set_rented(paid,wind_wallet)
+	if paid:
+		if dock_order.get("borrowed_truck"):dock_order.save_mill_work()
+		else:file_postmarks()
 
 func kiln_fare()->int:
 	return 8+(2 if bell_done else 0)+(2 if market_open else 0)+(2 if lamp_worker_home and hearth_moved else 0)
@@ -1088,6 +1232,8 @@ func record_basket()->void:
 	file_postmarks()
 
 func record_westwind(level:int,pay:int,charge:int,route:String)->void:
+	if dock_order.get("borrowed_truck"):
+		bell_record.erase("mill_run");mountain_wind_order={}
 	if level==2 and not bread_waiting:bread_waiting=true;freight_route=0 if hearth_moved else 2
 	produce()
 	if grain_status==2:meal_stock=mini(int(not table_inn)+int(not table_crew),meal_stock+1)
@@ -1105,11 +1251,16 @@ func enter_harbour_job()->void:
 	hide()
 	audio.bg.stream_paused=true
 	process_mode=Node.PROCESS_MODE_DISABLED
-	if dock_order.has_method("winch_wind"):ArrivalFilm.mill(dock_order)
+	if dock_order.has_method("winch_wind"):
+		if not dock_order.get("roadside"):ArrivalFilm.mill(dock_order)
 	elif dock_order.has_method("depart_blue_quay"):ArrivalFilm.night(dock_order)
 	elif dock_order.has_method("start_voyage"):ArrivalFilm.dock(dock_order)
 
 func leave_current_job(pay:int)->void:
+	if zephyr_selected and bell_record.get("mill_stop",false):
+		return_from_mill();return
+	if bell_record.get("canal_stop",false) and coast.role(self) in ["day","night"]:
+		return_from_tide_dock(pay,false);coast.land_from_shift(self);return
 	var was_bell:=bell_selected
 	var was_manifest:=return_to_wishes
 	var was_harbour:=night_selected
@@ -1122,7 +1273,7 @@ func leave_current_job(pay:int)->void:
 		call_deferred("open_tide_dock",true,true,true)
 	elif was_harbour or not knows(0):call_deferred("open_board")
 
-func return_from_tide_dock(pay:int)->void:
+func return_from_tide_dock(pay:int,show_book:=true)->void:
 	if pay>0 and not zephyr_selected:
 		produce()
 		wind_wallet+=maxi(0,pay-(night_best if night_selected else day_best))
@@ -1150,7 +1301,7 @@ func return_from_tide_dock(pay:int)->void:
 	if bell_selected:
 		bell_selected=false
 		if ferry_invited:call_deferred("open_tide_dock",true,false,true)
-		else:call_deferred("open_board")
+		elif show_book:call_deferred("open_board")
 	if show_port and wind_level>0:port_view=4.6;port_talk=0.;port_return_tick(.016)
 
 func port_return_tick(dt:float)->void:
@@ -1173,6 +1324,10 @@ func port_return_tick(dt:float)->void:
 
 func _unhandled_key_input(event:InputEvent)->void:
 	if not event is InputEventKey or not event.pressed or event.echo: return
+	if event.keycode==KEY_F:
+		var berth_id:=coast.berth(self)
+		if berth_id!="":
+			coast.switch_at(self,berth_id);get_viewport().set_input_as_handled();return
 	if spring.active:
 		if event.keycode==KEY_TAB or spring.chart.visible and event.keycode==KEY_ESCAPE:
 			spring.chart.visible=not spring.chart.visible;spring.chart.queue_redraw()
@@ -1183,7 +1338,10 @@ func _unhandled_key_input(event:InputEvent)->void:
 			if not spring.night_depart():spring.turn_cart()
 		elif event.keycode==KEY_SPACE and not spring.testing and spring.transfer<=0.:jump()
 		elif event.keycode==KEY_ESCAPE:
-			spring.leave()
+			if bell_record.get("canal_stop",false):
+				if spring.step==1 or spring.picked:spring.chart.show();spring.chart.queue_redraw()
+				else:coast.switch_at(self,"farm")
+			else:spring.leave()
 		get_viewport().set_input_as_handled();return
 	if office.visible:
 		match event.keycode:
@@ -1422,7 +1580,8 @@ func update_pose(dt:float)->void:
 	truck.position=Vector3(pos.x,altitude+0.08,pos.y)
 	truck.rotation=Vector3(roll,heading,pitch)
 	var lodge_approach:bool=stage in ["pickup","drive"] and not spring.active
-	lodge_light.follow(dt,truck,lodge_approach,airborne)
+	if returning_to_lodge() and lodge_approach:breakfast_daylight=true
+	lodge_light.follow(dt,truck,lodge_approach,airborne,breakfast_daylight)
 	camera_yaw=lerp_angle(camera_yaw,heading,minf(1,dt*3.5))
 	var ahead:=Vector3(cos(camera_yaw),0,-sin(camera_yaw))
 	var focus:=Vector3(pos.x,land.ground(pos)+0.9,pos.y)
@@ -1521,6 +1680,11 @@ func update_ui()->void:
 		port_caption.position.x=260.
 	if serving:
 		info.hide()
+		var speaking:bool=inn_potter.service_view>=2.0 and inn_potter.service_view<6.75
+		port_caption.position.y=555. if speaking else 20.
+		if speaking:
+			port_caption.text="窑工：昨晚船上说好给你留个碗，瞧，还热着呢。"
+			port_caption.show()
 		book_button.hide()
 		return
 	if breakfast_route:
@@ -1559,6 +1723,8 @@ func update_ui()->void:
 		"unloading": state="正在签收"
 		"rest": state="歇脚中 · 安眠恢复"
 		"signed","rejected": return
+	if by_mountain_exit():
+		info.text="双弯山路　·　E 开车回山"
 	if stage!="pickup" or rear().distance_to(target())<12:
 		tag.set_balance(stage=="drive" and Catch.show_balance(load_offset.y/RAIL.y,catch_left,brace_time),load_offset.y/RAIL.y)
 		tag.modulate.a=move_toward(tag.modulate.a,0.58 if stage=="drive" and state=="" else 1.0,0.12)
@@ -1642,3 +1808,4 @@ func _physics_process(dt:float)->void:
 	update_ui()
 	update_stations()
 	spring.tick(dt)
+	coast.tick(self,dt)

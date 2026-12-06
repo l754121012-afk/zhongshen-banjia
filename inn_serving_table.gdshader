@@ -1,5 +1,6 @@
 shader_type spatial;
 uniform bool cloth=false;
+uniform sampler2D oak_scan : repeat_enable, filter_linear_mipmap;
 varying vec3 point;
 void vertex(){point=VERTEX;}
 void fragment(){
@@ -17,7 +18,11 @@ void fragment(){
 		float join=1.-smoothstep(.014,.034,abs(fract((point.z+.5)*4.+.5)-.5));
 		float worn=smoothstep(.35,.9,.5+.3*cos(point.x*5.5-point.z*7.)+.18*grain);
 		vec3 oak=mix(vec3(.229,.133,.075),vec3(.362,.246,.151),.32+.42*worn+.19*grain);
-		ALBEDO=oak*(1.-join*.23);
+		vec2 uv=vec2(point.x*.88+.22*plank,point.z*2.6+.13*plank);
+		vec3 scan=texture(oak_scan,uv).rgb;
+		float pore=clamp(.5+(scan.r-.5)*1.8,0.,1.);
+		oak=mix(vec3(.123,.067,.033),vec3(.494,.325,.173),.18+.41*pore+.21*worn+.13*scan.b);
+		ALBEDO=oak*(.80+.20*scan.g)*(1.-join*.33);
 		ROUGHNESS=.77+.11*grain;
 	}
 }

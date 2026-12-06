@@ -24,7 +24,7 @@ func material(col: String) -> StandardMaterial3D:
 
 func group(parent: Node3D, pos := Vector3.ZERO) -> Node3D:
 	var n := Node3D.new()
-	parent.add_child(n)
+	costume_parent(parent,pos).add_child(n)
 	n.position = pos
 	return n
 
@@ -32,7 +32,7 @@ func shape(parent: Node3D, mesh: Mesh, pos: Vector3, col: String) -> MeshInstanc
 	var n := MeshInstance3D.new()
 	n.mesh = mesh
 	n.material_override = material(col)
-	parent.add_child(n)
+	costume_parent(parent,pos).add_child(n)
 	n.position = pos
 	return n
 
@@ -88,9 +88,14 @@ func tile_roof(p: Node3D, center: Vector3, width: float, depth: float, finish: M
 			var x := -width*0.5+(i+0.5)*width/count
 			beam(p,center+Vector3(x,depth*0.08,0),center+Vector3(x,-depth*0.08,direction*depth*0.51),0.065,"#ec8058")
 
+static var window_glass:ShaderMaterial
+
 func window(p: Node3D, pos: Vector3, width: float, height: float) -> void:
 	box(p,pos,Vector3(width+0.2,height+0.22,0.13),CREAM)
-	box(p,pos+Vector3(0,0,0.09),Vector3(width,height,0.1),DARK)
+	if not window_glass:
+		window_glass=ShaderMaterial.new();window_glass.shader=preload("res://salt_glass.gdshader")
+		window_glass.set_shader_parameter("grain",preload("res://art/limestone_scan.jpg"))
+	box(p,pos+Vector3(0,0,0.09),Vector3(width,height,0.1),DARK).material_override=window_glass
 	box(p,pos+Vector3(0,0,0.16),Vector3(0.07,height,0.05),SAND)
 	box(p,pos+Vector3(0,0.09,0.16),Vector3(width,0.065,0.05),SAND)
 	box(p,pos+Vector3(0,-height*0.54,0.11),Vector3(width+0.32,0.14,0.32),SAND)
@@ -107,10 +112,13 @@ func jar(p: Node3D, pos: Vector3, s: float, col: String) -> Node3D:
 	return n
 
 func cypress(p: Node3D, pos: Vector3, s: float) -> void:
-	cyl(p,pos+Vector3.UP*s*0.41,0.13*s,0.08*s,0.82*s,WOOD)
-	var crown := ball(p,pos+Vector3.UP*s*1.6,Vector3(0.97,2.9,0.99)*s,"#337c65",true)
-	crown.rotation.z = 0.055*sin(pos.x*13)
-	ball(p,pos+Vector3(-0.14,1.98,0.12)*s,Vector3(0.65,1.7,0.63)*s,"#559674",true)
+	var tree:=MeshInstance3D.new()
+	var seed_index:=roundi(pos.x*13.+pos.z*17.+s*11.)
+	tree.mesh=preload("res://mediterranean_canopy.gd").cypress_mesh(seed_index)
+	tree.position=pos+Vector3.UP*s*1.50
+	tree.scale=Vector3(1.04,3.,1.04)*s
+	tree.rotation.y=seed_index*.71
+	p.add_child(tree)
 
 func column(p: Node3D, pos: Vector3, h: float) -> void:
 	box(p,pos+Vector3.UP*0.13,Vector3(0.85,0.26,0.85),SAND)
@@ -121,11 +129,15 @@ func column(p: Node3D, pos: Vector3, h: float) -> void:
 func crate(p: Node3D, pos: Vector3, s: float) -> Node3D:
 	var n := group(p,pos)
 	n.scale = Vector3.ONE*s
-	box(n,Vector3(0,0.43,0),Vector3(0.88,0.86,0.86),"#c68f56")
+	var planks:=preload("res://dock_joinery.gd").wood("#bd9b73")
+	box(n,Vector3(0,0.43,0),Vector3(0.88,0.86,0.86),"#c68f56").material_override=planks
 	for x in [-0.35,0.35]:
 		box(n,Vector3(x,0.44,0.44),Vector3(0.11,0.88,0.05),WOOD)
 	var brace := box(n,Vector3(0,0.46,0.465),Vector3(0.11,1.03,0.055),SAND)
 	brace.rotation.z = -0.72
+	for z:float in [-.34,.34]:
+		box(n,Vector3(0,.865,z),Vector3(.90,.048,.102),"#89725a")
+		for side:float in [-1.,1.]:box(n,Vector3(side*.445,.43,z),Vector3(.035,.87,.102),"#806a51")
 	return n
 
 func moon(p: Node3D, pos: Vector3, s: float) -> void:
@@ -147,20 +159,70 @@ func hero(parent: Node3D, id: String) -> Node3D:
 func bed(p: Node3D) -> Node3D:
 	return hero(p,"moon_couch")
 
+static var sack_canvas:ShaderMaterial
+
 func sack(p: Node3D) -> Node3D:
-	return hero(p,"wind_sack")
+	var bag:=hero(p,"wind_sack")
+	if not sack_canvas:
+		sack_canvas=ShaderMaterial.new()
+		sack_canvas.shader=preload("res://wind_sack_canvas.gdshader")
+		sack_canvas.set_shader_parameter("canvas",preload("res://art/kiln_linen.png"))
+	bag.get_node("body_E4A84B").material_override=sack_canvas
+	return bag
 
 func courier(p: Node3D, speaking_role:=false) -> Node3D:
 	var n:=group(p)
-	hero(n,"courier_acting" if speaking_role else "courier_body")
+	var body:=hero(n,"courier_acting")
+	var head:=body.get_node("Gaze") as Node3D
+	# Costume patterns are cut in the original actor coordinates. Keep that
+	# coordinate frame under the neck so hats fit the smaller head at any angle.
+	var headwear:=Node3D.new()
+	headwear.name="HeadwearPattern"
+	head.add_child(headwear)
+	headwear.position=-head.position
+	n.set_meta(&"headwear_pattern",headwear)
+	head.scale=Vector3(.442,.445,.458)
+	var neck:=body.get_node("body_E5AD80") as Node3D
+	neck.scale*=Vector3(.59,1.,.64)
+	head.position.y+=.122
+	head.get_node("Speech").hide()
+	var jacket:=body.get_node("body_267A73") as MeshInstance3D
+	if not courier_linen:
+		courier_linen=ShaderMaterial.new()
+		courier_linen.shader=preload("res://courier_livery.gdshader")
+		courier_linen.set_shader_parameter("linen",preload("res://art/kiln_linen.png"))
+	jacket.transform=Transform3D.IDENTITY
+	jacket.mesh=preload("res://courier_jacket.gd").cut(courier_linen)
+	if speaking_role:
+		for tint in ["E5AD80","DB9770","D99473"]:
+			var part:=body.get_node("Gaze/head_"+tint) as MeshInstance3D
+			part.material_override=complexion(tint,part.transform)
 	for side in [-1,1]:
-		var leg:=group(n,Vector3(side*0.19,0.49,0))
+		var leg:=group(n,Vector3(side*0.146,0.676,0))
 		leg.name="LegL" if side<0 else "LegR"
-		hero(leg,"courier_boot")
+		var boot:=hero(leg,"courier_boot")
+		boot.scale=Vector3(.81,1.38,.85)
 		var arm:=group(n,Vector3(side*0.38,1.18,0))
 		arm.name="ArmL" if side<0 else "ArmR"
 		hero(arm,"courier_arm_l" if side<0 else "courier_arm_r")
 	return n
+
+# Headwear coordinates in all original costume patterns share the neck seam.
+func costume_parent(parent:Node3D,pos:Vector3)->Node3D:
+	if pos.y>=1.305 and parent.has_meta(&"headwear_pattern"):
+		return parent.get_meta(&"headwear_pattern") as Node3D
+	return parent
+
+static var courier_linen:ShaderMaterial
+static var skin_tones:Dictionary={}
+static func complexion(tint:String,local_pose:Transform3D)->ShaderMaterial:
+	if not skin_tones.has(tint):
+		var skin:=ShaderMaterial.new()
+		skin.shader=preload("res://courier_complexion.gdshader")
+		skin.set_shader_parameter("tint",Color(tint))
+		skin.set_shader_parameter("to_head",local_pose)
+		skin_tones[tint]=skin
+	return skin_tones[tint]
 
 func trolley(p: Node3D) -> Node3D:
 	var n:=group(p)
@@ -183,11 +245,13 @@ func trolley(p: Node3D) -> Node3D:
 
 func truck(p: Node3D) -> Node3D:
 	var n:=hero(p,"westwind")
+	preload("res://westwind_cover.gd").new().mount(n,self)
 	for shade in ["C99967","B98151","D0A272"]:
 		var board:=n.get_node("body_"+shade) as MeshInstance3D
 		var timber:=ShaderMaterial.new()
 		timber.shader=preload("res://westwind_deck.gdshader")
 		timber.set_shader_parameter("wood",Color("#"+shade))
+		timber.set_shader_parameter("timber",preload("res://art/westwind_timber.jpg"))
 		timber.set_shader_parameter("part_to_truck",board.transform)
 		board.material_override=timber
 	for shade in ["267875","469995","BC5849","CD7460"]:
@@ -195,6 +259,7 @@ func truck(p: Node3D) -> Node3D:
 		var enamel:=ShaderMaterial.new()
 		enamel.shader=preload("res://westwind_enamel.gdshader")
 		enamel.set_shader_parameter("pigment",Color("#"+shade))
+		enamel.set_shader_parameter("roof_panel",shade in ["BC5849","CD7460"])
 		enamel.set_shader_parameter("part_to_truck",panel_part.transform)
 		panel_part.material_override=enamel
 	var pane:=StandardMaterial3D.new()
@@ -216,13 +281,22 @@ func truck(p: Node3D) -> Node3D:
 	n.add_child(mark)
 	mark.position=Vector3(1.215,1.777,0)
 	mark.rotation.y=-PI*.5
-	# A gilt delivery seal and featherwork read from the chase camera.
-	var badge:=cyl(n,Vector3(-3.102,.88,0),0.168,0.168,0.056,GOLD)
-	badge.rotation.z=PI/2
-	for side in [-1,1]:
-		for j in 3:
-			var feather:=ball(n,Vector3(-3.122,.88+0.045*j,side*(0.19+j*0.085)),Vector3(0.042,0.081,0.21),CREAM,true)
-			feather.rotation.x=side*0.32
+	# Cast brass around a dark enamel seal. Keep the broad silhouette legible in sun.
+	var badge:=cyl(n,Vector3(-3.103,.879,0),.161,.161,.046,"#81704e",24)
+	badge.rotation.z=PI*.5
+	var medallion:=cyl(n,Vector3(-3.132,.879,0),.125,.125,.024,"#285b58",24)
+	medallion.rotation.z=PI*.5
+	var stamped:=paint.duplicate() as ShaderMaterial
+	stamped.set_shader_parameter("ink",Color("#c2ad78"))
+	var stamp:=MeshInstance3D.new()
+	var plate:=QuadMesh.new()
+	plate.size=Vector2(.82,.27)
+	stamp.mesh=plate
+	stamp.material_override=stamped
+	stamp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(stamp)
+	stamp.position=Vector3(-3.15,.88,0.)
+	stamp.rotation.y=-PI*.5
 	var chauffeur:=courier(n)
 	chauffeur.name="Driver"
 	chauffeur.position=Vector3(1.86,1.27,0.51)

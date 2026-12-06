@@ -12,12 +12,25 @@ var trace_distance:=0.
 var job
 var angle_fn:Callable
 var grounded_fn:Callable
+var tail_glass:Array[MeshInstance3D]=[]
+var cover:Node3D
+var last_lamp_state:=-1
 
 func build(owner_job,angle:Callable=Callable(),grounded:Callable=Callable())->void:
 	job=owner_job
+	cover=job.truck.get_node_or_null("StormCover")
 	angle_fn=angle
 	grounded_fn=grounded
 	var art:=preload("res://workshop.gd").new()
+	var lens:=ShaderMaterial.new()
+	lens.shader=preload("res://westwind_tail_lens.gdshader")
+	for side:float in [-1.,1.]:
+		var socket:=art.cyl(job.truck,Vector3(-3.10,.86,.90*side),.135,.135,.07,"#776242",24)
+		socket.rotation.z=PI*.5
+		art.ring(socket,Vector3.UP*.042,.113,.014,"#d7b98a")
+		var glass:=art.ball(socket,Vector3.UP*.051,Vector3(.21,.078,.21),"#a44532")
+		glass.material_override=lens
+		tail_glass.append(glass)
 	var dust:=ShaderMaterial.new()
 	dust.shader=preload("res://wheel_dust.gdshader")
 	var earth:=ShaderMaterial.new()
@@ -47,6 +60,13 @@ func airborne()->void:
 	trace_distance=0.
 
 func update(dt:float,meters:float,kind:int)->void:
+	if cover: cover.set_draught(job.speed)
+	var gas:=int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))-int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
+	var braking:bool=(gas<0 and job.speed>=-.08) or (gas>0 and job.speed<-.08)
+	var lamp_state:=2 if braking else (1 if job.speed<-.15 else 0)
+	if lamp_state!=last_lamp_state:
+		for glass in tail_glass:glass.set_instance_shader_parameter("signal",float(lamp_state))
+		last_lamp_state=lamp_state
 	var angle:float=angle_fn.call() if angle_fn.is_valid() else job.heading
 	var grounded:bool=grounded_fn.call() if grounded_fn.is_valid() else not job.airborne
 	if grounded and absf(job.speed)>3.3 and kind!=3:

@@ -14,3 +14,9 @@ Ground032, ambientCG, CC0 1.0: https://ambientcg.com/view?id=Ground032
 Source color and displacement maps converted to two-scale grayscale aggregate in art/lodge_gravel.jpg for game terrain tinting.
 
 Western Ridge: original closed limestone terrain with cliff shelves, independently rooted village buildings, vegetation and tidal rocks. Westwind truck body and cab interior: original Blender model. Serving basket, scored loaves, torn heel, cloth, bowl glaze and courtyard finish: original Godot meshes and materials.
+
+Poly Haven — Cliff Side, CC0 1.0. Dario Barresi, James Ray Cock (photography), Jenelle van Heerden (processing). https://polyhaven.com/a/cliff_side . Displacement, AO and grayscale diffuse repacked into one local 1K data texture for original painted limestone. All mountain meshes and foliage masks are authored for this project.
+Poly Haven / Wooden Planks（CC0 1.0，Charlotte Baglioni 拍摄，Dario Barresi 处理）https://polyhaven.com/a/wooden_planks
+从漫反射、位移、粗糙度扫描裁取板面，按西风货车自身木板的方向和接缝重新映射。
+Poly Haven / Bark Brown 02（CC0 1.0，Rob Tuytel）https://polyhaven.com/a/bark_brown_02
+把树皮亮度、高度和粗糙度重组为一张 1K 数据贴图，用于实体树干和枝杈。橄榄枝叶遮罩、货车防雨油布及其网格为项目原创。

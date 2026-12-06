@@ -16,6 +16,8 @@ var cinematic:=false
 var loading_lamp:=false
 var lamp_waybill:=false
 var receiving_fare:=false
+var receiving_bread:=false
+var footer:=""
 
 func _ready()->void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -25,9 +27,11 @@ func update_view()->void:
 	var n=job
 	loading_lamp=n.stage=="sail" and n.lamp_landing_age>=0.
 	lamp_waybill=n.stage=="sail" and n.works==2 and not n.letter_is_current() and not n.worker_aboard
-	cinematic=loading_lamp or n.stage in ["lighting","winch"] or n.lamp_offer
+	receiving_bread=n.port==3 and n.bread_delivered and n.message_left>0. and n.note.contains("捎货费") and absf(n.speed)<1.8
+	cinematic=receiving_bread or loading_lamp or n.stage in ["lighting","winch"] or n.lamp_offer
 	visible=n.harbor_bell and not n.harbour_charter.visible and not n.chart.large and n.stage in ["sail","winch","lighting"]
 	receiving_fare = visible and n.fare_scene and n.fare_scene.landing and n.fare_scene.age >= 0. and absf(n.speed)<1.15
+	footer=""
 	if not visible:
 		if n.chart.large and n.harbor_bell and n.stage=="sail":
 			for control in [n.title,n.task,n.deck,n.guide,n.action]:control.hide()
@@ -72,19 +76,23 @@ func update_view()->void:
 		if tip=="" and line=="" and n.works==2 and n.pos.distance_to(n.BERTH)>6. and not n.used_echo and n.pulse_charge>=.99:tip="空格  吹海螺问路"
 		if tip=="" and line=="" and n.time<7. and story and n.works!=2:tip="W  划船     A D  掌舵     S  减速"
 		if not story and n.deck.visible and counter=="":counter=n.deck.text
-		if n.works==3 and n.worker_signed and not n.worker_aboard and n.pos.distance_to(n.BERTH)<5.2 and n.grain_status==0 and n.mirror_age<0.:
+		if n.works==3 and n.worker_signed and n.seats.is_empty() and not n.worker_aboard and not n.letter_is_current() and not n.fruit_reserved and not n.bread_loaded and n.pos.distance_to(n.BERTH)<5.2 and n.grain_status==0 and n.mirror_age<0.:
 			heading="蓝棚木阶"
 			counter="已送 %d 班　·　钱袋 %d 枚"%[n.paid_crossings,n.available_funds]
 			if line=="" and not n.mirror_built:tip="Q  看共建铭，给外弯装一面照礁镜"
-		if n.mirror_age>=0.:heading="外弯的礁石亮了";counter="照礁镜已启用"
+		if receiving_bread:
+			line=line.get_slice("　捎货费",0)
+			tip=""
+		if n.watching_mirror():tip="";counter=""
+		if n.bread_loaded and n.port==3 and absf(n.speed)<2.6 and not n.letter_is_current() and not n.fruit_reserved:tip="E  靠岸交面包"
 	if n.first_lamp_crossing() and not loading_lamp and not n.lamp_offer and line.is_empty():
 		if n.closing_on_lamp_berth():tip="S  收桨减速"
 		elif (n.works==2 and n.pos.distance_to(n.BERTH)<5.2 or n.works<2 and n.port==3) and absf(n.speed)<2.6:
 			tip=n.action.text if n.action.visible else ""
 		elif n.works==2 and n.used_echo and tip.begins_with("空格"):tip=""
 		elif n.walked<2. and n.works==0:tip="W  划船     A D  掌舵"
-	if n.fare_scene and n.fare_scene.landing and n.fare_scene.age<0. and n.works==3 and n.paid_crossings==1 and n.pos.distance_to(n.BERTH)<5.2 and absf(n.speed)<1. and line.is_empty() and not n.mirror_built and n.grain_status==0 and n.seats.is_empty() and not n.bread_loaded:
-		tip="E  系船，换公路班"
+	if n.fare_scene and n.fare_scene.landing and n.fare_scene.age<0. and n.works==3 and n.paid_crossings==1 and n.can_board_mountain_truck() and not n.letter_is_current() and absf(n.speed)<1. and line.is_empty() and not n.mirror_built and n.grain_status==0:
+		tip="E  系船，去东岸货场"
 	if n.fare_scene and n.fare_scene.active():
 		cinematic=true;heading="窑工到家了" if n.fare_scene.landing else "末班船上的第一位客人";speaker="窑工";line=n.fare_scene.subtitle();tip="";counter="船资到账　＋8 枚" if n.fare_scene.landing else ""
 	if receiving_fare:
@@ -93,6 +101,8 @@ func update_view()->void:
 		if not n.fare_scene.first:
 			line=""
 	for control in [n.title,n.task,n.deck,n.guide,n.action]:control.hide()
+	if not cinematic and not n.watching_kiln():
+		footer="F　回铸钟山" if n.can_board_mountain_truck() else "Tab　航图"
 	queue_redraw()
 
 func label(at:Vector2,caption:String,type:Font,px:int,tint:Color)->void:
@@ -116,8 +126,7 @@ func draw_lamp_waybill(left:Vector2)->void:
 	label(left+Vector2(75,28),"双灯窑交运",body,15,SEA)
 	label(left+Vector2(74,58),heading,head,23,CREAM)
 
-func draw_coin_receipt()->void:
-	var age:float=job.fare_scene.age
+func draw_coin_receipt(age:float,amount:int,kind:String)->void:
 	var opacity:=smoothstep(.56,.86,age)*(1.-smoothstep(3.22,4.10,age))
 	if opacity<=0.:return
 	var origin:=Vector2(30.,27.+6.*(1.-opacity))
@@ -128,12 +137,14 @@ func draw_coin_receipt()->void:
 	var coin:=origin+Vector2(19,19)
 	draw_circle(coin,7.5,gold,true)
 	draw_line(coin-Vector2(3,2),coin+Vector2(3,2),panel,1.5,true)
-	label(origin+Vector2(36,25),"船资",body,17,Color(CREAM,opacity))
-	label(origin+Vector2(90,26),"+8 枚",head,20,gold)
+	label(origin+Vector2(36,25),kind,body,17,Color(CREAM,opacity))
+	label(origin+Vector2(91,26),"+%d 枚"%amount,head,20,gold)
 
 func _draw()->void:
 	if receiving_fare:
-		draw_coin_receipt()
+		draw_coin_receipt(job.fare_scene.age,8,"船资")
+	elif receiving_bread:
+		draw_coin_receipt(5.5-job.message_left-1.35,job.bread_fare,"捎货费")
 	elif job.first_lamp_crossing() and not loading_lamp and not job.lamp_offer:
 		var left:=Vector2(30,28)
 		var width:=maxf(221.,head.get_string_size(heading,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+73.)
@@ -151,7 +162,7 @@ func _draw()->void:
 		label(left+Vector2(52,30),heading,head,21,CREAM)
 	elif lamp_waybill and not loading_lamp:
 		draw_lamp_waybill(Vector2(30,30))
-	elif not job.watching_kiln() and not loading_lamp:
+	elif not job.watching_kiln() and not job.watching_mirror() and not loading_lamp:
 		var left:=Vector2(30,30)
 		var w:=maxf(258.,head.get_string_size(heading,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x+82.)
 		draw_rect(Rect2(left,Vector2(w,76)),INK)
@@ -169,7 +180,7 @@ func _draw()->void:
 			draw_rect(Rect2(left+Vector2(0,80),Vector2(span,31)),INK)
 			label(left+Vector2(13,102),counter,body,16,CREAM)
 	var bottom:=size.y-48.
-	if not tip.is_empty() and not loading_lamp:
+	if not tip.is_empty() and not loading_lamp and not receiving_bread:
 		var tw:=body.get_string_size(tip,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+38.
 		var p:=Vector2((size.x-tw)*.5,bottom-35.)
 		draw_rect(Rect2(p,Vector2(tw,37)),INK)
@@ -183,9 +194,8 @@ func _draw()->void:
 		draw_rect(Rect2(p,Vector2(3,48)),BRASS)
 		if speaker!="":label(p+Vector2(18,31),speaker,head,18,BRASS)
 		label(p+Vector2(20+sx,32),line,body,21,CREAM)
-	if not cinematic and not job.watching_kiln():
-		var hint:="Tab  航图"
+	if not footer.is_empty():
 		var x:=size.x-133.
 		draw_rect(Rect2(x,size.y-48.,106,29),INK)
-		label(Vector2(x+11,size.y-28.),hint,body,15,SEA)
+		label(Vector2(x+11,size.y-28.),footer,body,15,SEA)
 

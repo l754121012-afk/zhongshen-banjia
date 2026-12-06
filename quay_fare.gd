@@ -110,5 +110,5 @@ func tick(dt:float)->void:
 		if landing:pennant.scale.y=1.;pennant.show()
 
 func subtitle()->String:
-	if landing:return "给，船钱。" if age<1.42 else "明早路过客舍，我给你留个碗。"
-	return "我还以为错过末班了。看，船钱我留着呢。" if age<2.3 else "送我去那三盏灯下面吧。"
+	if landing:return "喏，八枚。数数。" if age<1.42 else "明早来客舍啊。我给你留个碗。"
+	return "这船钱，我可攥了一晚上。" if age<2.3 else "有三盏灯的木阶，捎我一程吧。"

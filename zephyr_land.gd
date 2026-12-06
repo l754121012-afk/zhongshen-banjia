@@ -25,7 +25,7 @@ var leaf_roots:Array[Vector2]=[]
 var cloths:Array[Node3D]=[]
 var banners:Array[Node3D]=[]
 var wheels:Array[Node3D]=[]
-var flour_sacks:Array[Node3D]=[]
+static var sack_mesh:ArrayMesh
 var shutters:Array[Node3D]=[]
 var channels:Array[Node3D]=[]
 var dust:Array[Node3D]=[]
@@ -49,12 +49,15 @@ var front_cart_speed:=0.0
 var release_wave:=1000.0
 var release_origin:=Vector2.ZERO
 var courier_film:=0.0
+var feed_age:=0.
 var result_blend:=0.0
+var bakery_vacant:=false
 var target_result:=0.0
 var festival:=preload("res://zephyr_festival.gd").new()
 var canvas_wings:Array[Node3D]=[]
 var orchard:=preload("res://zephyr_orchard.gd").new()
 var people:=preload("res://zephyr_people.gd").new()
+var workshop_art:=preload("res://zephyr_workshop_art.gd").new()
 var tower_root:Node3D
 var bake_root:Node3D
 var coastal:=preload("res://zephyr_coast.gd").new()
@@ -130,14 +133,19 @@ func build_land()->void:
 				var dz:=ground(p+Vector2.DOWN*.5)-ground(p-Vector2.DOWN*.5)
 				st.set_uv(Vector2(1-smoothstep(2.8,4.4,d),0));st.set_color(col.srgb_to_linear());st.set_normal(Vector3(-dx,1,-dz).normalized());st.add_vertex(surface(p))
 	var mesh:=MeshInstance3D.new();mesh.mesh=st.commit()
-	var mat:=ShaderMaterial.new();mat.shader=preload("res://zephyr_ground.gdshader");mesh.material_override=mat;add_child(mesh)
+	var mat:=ShaderMaterial.new();mat.shader=preload("res://zephyr_ground.gdshader")
+	mat.set_shader_parameter("aggregate",preload("res://art/lodge_gravel.jpg"))
+	mat.set_shader_parameter("hillside_scrub",preload("res://art/hillside_scrub.jpg"))
+	mesh.material_override=mat;add_child(mesh)
+	preload("res://coastal_sward.gd").verge(self,PackedVector2Array(STONE_ROAD.slice(0,3)),4.3,186)
+	preload("res://coastal_sward.gd").verge(self,PackedVector2Array(HOLLOW.slice(0,4)),4.3,319)
 	design.water(self,Vector3(50,-9.5,0),Vector3(340,.5,310),"#174d64","#3c9494")
 	for i in 13:
 		var p:=Vector3(-18+i*13,-2,-48-9*sin(i*.81))
 		craft.outcrop(self,p,Vector3(25,16+i%4*3,20),i+2)
-	for i in 10:
-		var p:=Vector3(-16+i*15,-3.0,35+i%3*1.4)
-		craft.outcrop(self,p,Vector3(19,14+i%3*2,13),i+31)
+	var terraces=preload("res://cultivated_bank.gd")
+	terraces.terrain(self,Vector3(23,-10.0,62),Vector3(41,18,20),7,false)
+	terraces.terrain(self,Vector3(97,-9.9,61),Vector3(37,22,22),2,true)
 
 func mast(p:Vector2,tint:String,high:=3.1)->void:
 	var n:=node_at(p)
@@ -158,9 +166,10 @@ func olive(parent:Node3D,p:Vector2,size:float,seed_i:int)->void:
 	for j in 5:
 		var a:=j*2.39+seed_i
 		var point:=Vector3(cos(a)*.88,.32+.35*sin(a*2),sin(a)*.73)
-		var leaf:=art.ball(crown,point,Vector3(1.55,.80,1.13),"#4c6546" if j%2 else "#6b7d56",true)
-		var glint:=art.ball(crown,point-Vector3.UP*.26,Vector3(1.21,.40,.98),"#bdc4a1",true)
-		glint.rotation.z=.22
+		var spray:=preload("res://mediterranean_canopy.gd").wind_bough(seed_i+j)
+		crown.add_child(spray)
+		spray.position=point
+		spray.rotation.y=a
 	leaves.append(crown);leaf_roots.append(p)
 func plank(p:Node3D,at:Vector3,sz:Vector3,col:String)->Node3D:
 	var b:=art.box(p,at,sz,col);b.material_override=Materials.sample(1,col,5.2,false,.65);return b
@@ -176,15 +185,42 @@ func wingwheel(parent:Node3D,at:Vector3,rad:float,flank:int)->Node3D:
 		var top:=Vector3(flank*.045,rad*.98,0)
 		var inner:=Vector3(flank*.045,rad*.18,0)
 		var trailing:=Vector3(flank*.092,rad*.63,rad*.44)
-		var belly:=Vector3(flank*.155,rad*.65,rad*.15)
-		for v:Vector3 in [top,inner,belly,inner,trailing,belly,trailing,top,belly]:
-			st.set_normal(Vector3(flank,0,0));st.add_vertex(v)
-		var panel:=MeshInstance3D.new();panel.mesh=st.commit();panel.material_override=Materials.sample(3,"#f1d4a2" if j%2 else "#d7ae73",1.15,false,.63);reef.add_child(panel)
+		# A triangular cloth belly is pegged along three straight edges.
+		var cuts:=8
+		for row in cuts:
+			for col in range(cuts-row):
+				var cell:=[Vector2i(row,col),Vector2i(row+1,col),Vector2i(row,col+1)]
+				if row+col+1<cuts:
+					cell.append_array([Vector2i(row+1,col),Vector2i(row+1,col+1),Vector2i(row,col+1)])
+				for index:Vector2i in cell:
+					var uv:=Vector2(index)/float(cuts)
+					var v:=inner+(top-inner)*uv.x+(trailing-inner)*uv.y
+					var weight:=maxf(0.,1.-uv.x-uv.y)
+					v.x+=flank*rad*uv.x*uv.y*weight*(2.2+.26*sin(uv.x*18.0))
+					var du:=(top-inner)+Vector3.RIGHT*flank*rad*2.2*uv.y*(weight-uv.x)
+					var dv:=(trailing-inner)+Vector3.RIGHT*flank*rad*2.2*uv.x*(weight-uv.y)
+					st.set_normal(du.cross(dv).normalized()*flank)
+					st.set_uv(uv)
+					st.add_vertex(v)
+		var sail:=ShaderMaterial.new()
+		sail.shader=preload("res://zephyr_mill_sail.gdshader")
+		sail.set_shader_parameter("canvas",Color("#e9d8b2") if j%3 else Color("#d9c29b"))
+		sail.set_shader_parameter("livery",j%4==0)
+		sail.set_shader_parameter("linen",preload("res://art/kiln_linen.png"))
+		var panel:=MeshInstance3D.new()
+		panel.mesh=st.commit()
+		panel.material_override=sail
+		reef.add_child(panel)
 		art.beam(reef,inner,trailing,.032,"#a88b62")
 		art.beam(reef,trailing,top,.032,"#a28664")
 		art.beam(reef,Vector3(flank*.08,rad*.46,.04),Vector3(flank*.14,rad*.75,rad*.29),.022,"#be9566")
 		art.beam(wing,Vector3(0,rad*.91,0),Vector3(0,rad*.91*cos(TAU/8),rad*.91*sin(TAU/8)),.026,"#a28b67")
-	var hub:=art.cyl(rotor,Vector3.ZERO,rad*.114,rad*.10,.44,Bay.BRASS);hub.rotation.z=PI/2
+	var hub:=art.cyl(rotor,Vector3.ZERO,rad*.114,rad*.10,.44,"#93704d");hub.rotation.z=PI/2
+	hub.material_override=Materials.sample(1,"#936c45",1.0,false,.58)
+	var tyre:=art.ring(rotor,Vector3(flank*.22,0,0),rad*.087,.035,"#504c42")
+	tyre.rotation.z=PI/2
+	var bearing:=art.cyl(rotor,Vector3(flank*.245,0,0),.17,.18,.11,"#a08c62",8)
+	bearing.rotation.z=PI/2
 	return rotor
 
 func build_bridge()->void:
@@ -237,7 +273,27 @@ func banner_frame(parent:Node3D,at:Vector3)->void:
 	cloths.append(fabric)
 func flour(parent:Node3D,at:Vector3)->Node3D:
 	var n:=art.group(parent,at)
-	art.ball(n,Vector3.UP*.54,Vector3(.87,1.11,.78),"#d7b887",true)
+	if not sack_mesh:
+		var surface_tool:=SurfaceTool.new()
+		surface_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var sections:Array[PackedVector3Array]=[]
+		for profile:Vector2 in [Vector2(.065,.32),Vector2(.15,.43),Vector2(.42,.46),Vector2(.72,.41),Vector2(.90,.30),Vector2(1.01,.12),Vector2(1.085,.16)]:
+			var ring:=PackedVector3Array()
+			for j in 24:
+				var a:=j*TAU/24.
+				var crease:=.048*sin(5.*a+profile.x*2.)+.031*cos(7.*a-profile.x*3.)
+				ring.append(Vector3(cos(a)*(profile.y+crease),profile.x,sin(a)*(profile.y+crease)*.91))
+			sections.append(ring)
+		for row in range(sections.size()-1):
+			for j in 24:
+				var k:=(j+1)%24
+				for v:Vector3 in [sections[row][j],sections[row][k],sections[row+1][j],sections[row][k],sections[row+1][k],sections[row+1][j]]:surface_tool.add_vertex(v)
+		surface_tool.generate_normals()
+		sack_mesh=surface_tool.commit()
+	var flour_bag:=MeshInstance3D.new()
+	flour_bag.mesh=sack_mesh
+	flour_bag.material_override=Materials.sample(3,"#c7ae83",.54,false,.72)
+	n.add_child(flour_bag)
 	art.cyl(n,Vector3.UP*1.07,.18,.12,.18,"#997650")
 	var knot:=art.ring(n,Vector3.UP*.98,.20,.033,Bay.BLUE)
 	return n
@@ -245,7 +301,7 @@ func make_mill(parent:Node3D,at:Vector2)->void:
 	var n:=art.group(parent,surface(at));tower_root=n
 	for i in 2:art.cyl(n,Vector3.UP*(.2+i*.30),4.4-i*.32,4.4-i*.32,.32,Bay.SALT,24)
 	var wall:=art.cyl(n,Vector3.UP*4.40,3.35,2.54,7.75,"#dcc69c",24)
-	wall.material_override=Materials.sample(0,"#ddcda9",5.45,true,.45)
+	wall.material_override=Materials.sample(0,"#d6c29d",5.45,true,.55)
 	art.cyl(n,Vector3.UP*8.45,2.96,.15,2.18,"#bd7751",16)
 	for k in 3:art.cyl(n,Vector3.UP*(2.9+k*2.35),3.26-k*.24,3.24-k*.24,.18,"#bcaa8f",24)
 	blades=wingwheel(n,Vector3(-3.02,6.05,0),5.33,-1)
@@ -253,22 +309,22 @@ func make_mill(parent:Node3D,at:Vector2)->void:
 	for j in 3:
 		var g:=art.group(n,Vector3(-2.62,4.23,(j-1)*1.26));g.rotation.y=-PI/2
 		art.window(g,Vector3.ZERO,.76,1.0)
-	var shelter:=art.group(n,Vector3(-4.6,.1,-3.3))
-	for z in [-1.22,1.22]:art.column(shelter,Vector3(0,0,z),2.7)
-	craft.cloth(shelter,Vector3(-.1,2.84,0),3.3,Bay.BLUE)
 	winding=art.group(n,Vector3(-4.31,1.5,-.40))
 	art.ring(winding,Vector3.ZERO,.83,.085,Art.WOOD).rotation.z=PI/2
 	for j in 4:
-		var spoke:=art.box(winding,Vector3.ZERO,Vector3(.11,1.61,.11),Bay.BRASS);spoke.rotation.x=j*PI/4
-	for i in 3:flour_sacks.append(flour(n,Vector3(-4.32,.05,-1.7-i*.74)))
+		var spoke:=plank(winding,Vector3.ZERO,Vector3(.13,1.61,.13),"#95714b")
+		spoke.rotation.x=j*PI/4
+	var axle:=art.cyl(winding,Vector3(.10,0,0),.29,.29,.63,"#866442",18)
+	axle.rotation.z=PI/2
+	for band in [-.14,.33]:
+		art.ring(winding,Vector3(band,0,0),.32,.04,"#504e43").rotation.z=PI/2
+	for i in 3:flour(n,Vector3(-4.32,.05,-1.7-i*.74))
 	for j in 3:banner_frame(n,Vector3(1.6+j*3.55,0,5.1))
 	var bread:=art.group(n,Vector3(-2.2,0,-9.9));bake_root=bread
-	craft.villa(bread,Vector3.ZERO,5.8,4.5,-PI/2,1)
+	workshop_art.bakery(self,bread)
+	workshop_art.windlass(self,n)
+	workshop_art.tower_woodwork(self,n)
 	obstacle(at+Vector2(-2.2,-9.9),Vector2(3.9,5.6))
-	for j in 2:
-		var pivot:=art.group(bread,Vector3(-2.14,2.42,-.57+j*1.2))
-		art.box(pivot,Vector3(0,0,(j*2-1)*.26),Vector3(.13,1.12,.53),Bay.BLUE)
-		shutters.append(pivot)
 	for j in 5:bakery_smoke.append(art.ball(bread,Vector3(1.2,5.2+j*.39,-.55),Vector3.ONE*.5,"#d8d5c1",true))
 	obstacle(at,Vector2(6,6))
 	miller=art.courier(n);miller.position=Vector3(-5.1,0,1.7);miller.rotation.y=-PI/2
@@ -277,6 +333,7 @@ func make_mill(parent:Node3D,at:Vector2)->void:
 	var socket:=art.ring(g,Vector3.UP*.06,.81,.084,Bay.BRASS)
 	for i in 9:
 		var tube:=art.cyl(n,Vector3(-5.5+i*.58,.32,.42+i*.19),.36,.34,.68,Bay.BLUE,10);tube.rotation.z=PI/2
+		tube.material_override=Materials.sample(2, "#366568",1.36,false,.57)
 		var flange:=art.ring(n,tube.position+Vector3(.30,0,0),.375,.040,Bay.BRASS);flange.rotation.z=PI/2
 		var spark:=art.ball(n,tube.position+Vector3.UP*.35,Vector3.ONE*.23,"#ecd394",true);channels.append(spark)
 func build_home()->void:
@@ -340,6 +397,7 @@ func _ready()->void:
 	obstacle(rack_p,Vector2(.91,2.20))
 	target_ring.visible=false
 func apply_result(level:int,immediate:=false)->void:
+	feed_age=2. if immediate else 0.
 	target_result=float(level)
 	if immediate:result_blend=target_result
 func gust_cart_z(t:float)->float:
@@ -380,28 +438,30 @@ func tick(dt:float,t:float)->void:
 		if g>.20:
 			var p:=anchor+Wind.FLOW*(fposmod(t*6+j*1.31,6)-3)
 			dust[j].position=surface(p)+Vector3.UP*(.16+.23*sin(t*2+j));dust[j].rotation.y=-Wind.FLOW.angle()
-	result_blend=move_toward(result_blend,target_result,dt*.78)
-	festival.tick(t,result_blend)
+	feed_age+=dt
+	if feed_age>=.91:result_blend=move_toward(result_blend,target_result,dt*1.16)
+	festival.tick(t,result_blend,feed_age,bakery_vacant)
 	for i in canvas_wings.size():
 		var pleat:=.41 if i%4==0 else .105
 		canvas_wings[i].scale.z=lerpf(pleat,1.,smoothstep(.96,1.98,result_blend))
-	mill_angle+=dt*(.047 if result_blend<.05 else .11+.70*result_blend)
-	blades.rotation.x=mill_angle if result_blend>1.05 else sin(t*.66)*.023
-	winding.rotation.x+=dt*(.17+result_blend*1.55)
+	if result_blend>1.05:
+		mill_angle+=dt*smoothstep(1.05,1.64,result_blend)*(.11+.70*result_blend)
+	else:mill_angle=sin(t*.66)*.023
+	blades.rotation.x=mill_angle
+	winding.rotation.x+=dt*result_blend*1.55*smoothstep(.80,1.21,feed_age)
 	port_crank.rotation.z=t*1.22
 	apprentice.get_node("ArmR").rotation.x=-.85+.62*sin(t*2.0)
-	miller.get_node("ArmR").rotation.x=lerpf(-.82+.52*sin(t*2),-.18,clampf(result_blend,0,1))
-	for i in flour_sacks.size():flour_sacks[i].position.y=.05+.27*(1+sin(t*1.4+i))*minf(result_blend,1)
+
 	for i in cloths.size():
 		var open:=clampf(result_blend-1.0,0,1)
 		cloths[i].scale.y=.12+.88*open
 		cloths[i].rotation.x=.18*sin(t*3+i)*open
-	for i in shutters.size():shutters[i].rotation.y=(1 if i==0 else -1)*clampf(result_blend-1.,0,1)*1.42
+	for i in shutters.size():shutters[i].rotation.z=smoothstep(1.11+.06*i,1.89+.06*i,result_blend)*1.76
 	for i in bakery_smoke.size():
 		bakery_smoke[i].visible=result_blend>1.32
 		if bakery_smoke[i].visible:
 			var u:=fposmod(t*.33+i*.2,1)
 			bakery_smoke[i].position=Vector3(1.2+u*2.24,5.42+u*3.4,-.55+sin(u*2)*.53)
 			bakery_smoke[i].scale=Vector3.ONE*(.48+u*1.23)
-	for i in channels.size():channels[i].visible=result_blend>.03 and fposmod(t*5-i,9)<1.85
+	for i in channels.size():channels[i].visible=result_blend>.03 and feed_age>.72+i*.084 and fposmod((feed_age-.72)*8.-i,9)<1.85
 

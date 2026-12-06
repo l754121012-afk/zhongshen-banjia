@@ -20,6 +20,7 @@ var waters:Node3D
 var ferry:Node3D
 var boat_from:Vector3
 var flag:Node3D
+var beacon_lantern:=preload("res://white_sail_beacon.gd").new()
 var far_lamp:Node3D
 var helper:Node3D
 var elder:Node3D
@@ -29,7 +30,6 @@ var captain:Node3D
 var frame:Node3D
 var harbor_frame:Node3D
 var near_trees:Array[Transform3D]=[]
-var trunks:Array[Transform3D]=[]
 var stone_transforms:Array[Transform3D]=[]
 var grasses:Array[Transform3D]=[]
 var waystones:Array[Transform3D]=[]
@@ -38,10 +38,31 @@ var t:=0.
 
 func center(x:float)->float:
 	var entry:=smoothstep(20.,122.,x)*(1.-smoothstep(END-130.,END-22.,x))
-	return entry*(34.*sin(x*.013)+16.*sin(x*.029)+5.*sin(x*.053))
+	var ridge:float=-165.*pow(sin(PI*clampf((x-JOIN)/415.,0.,1.)),2.) if ferry_basin else 0.
+	return ridge+entry*(34.*sin(x*.013)+16.*sin(x*.029)+5.*sin(x*.053))
+var inlet:=preload("res://ferry_inlet.gd").new()
+var ferry_basin:=false
+var bay_lane:=PackedVector2Array()
+const BAY_ENTRY:=928.
+func survey_bay_lane()->void:
+	if not ferry_basin:return
+	var mouth:=road(BAY_ENTRY)
+	var quay:=road(864.,true)
+	var gap:=quay.y-mouth.y
+	for station:Vector2 in [Vector2(928,0),Vector2(940,.035),Vector2(949,.09),Vector2(954,.18),Vector2(954,.28),Vector2(948,.39),Vector2(929,.54),Vector2(904,.69),Vector2(879,.84),Vector2(868,.93),Vector2(864,1)]:
+		bay_lane.append(Vector2(station.x,mouth.y+station.y*gap))
+
+func bay_lane_gap(p:Vector2)->float:
+	if bay_lane.is_empty() or p.x<855. or p.x>965.:return INF
+	var gap:=INF
+	for i in range(1,bay_lane.size()):
+		gap=minf(gap,p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,bay_lane[i-1],bay_lane[i])))
+	return sqrt(gap)
+
 func branch(x:float)->float:
 	var fork:=smoothstep(FORK,FORK+105.,x)*(1.-smoothstep(JOIN-115.,JOIN,x))
-	return center(x)+fork*(54.+19.*sin((x-FORK)*.021))
+	var basin:=228.*pow(sin(PI*clampf((x-FORK)/(JOIN-FORK),0.,1.)),2.) if ferry_basin else 0.
+	return center(x)+basin+fork*(54.+19.*sin((x-FORK)*.021))
 func altitude(x:float)->float:
 	return 13.+57.*(1.-smoothstep(100.,436.,x))+43.*smoothstep(436.,680.,x)*(1.-smoothstep(888.,1112.,x))+37.*smoothstep(1048.,1140.,x)*(1.-smoothstep(1240.,1420.,x))-11.*smoothstep(1408.,1544.,x)+4.*sin(x*.016)*smoothstep(0.,80.,x)*(1.-smoothstep(1480.,1564.,x))
 # The outer rut has settled into the hillside on the first descent.
@@ -52,6 +73,13 @@ func crossfall(x:float)->float:
 
 func ground(p:Vector2)->float:
 	var h:=natural_ground(p)
+	if ferry_basin:h=inlet.shore_height(self,p,h)
+	if p.x>395. and p.x<465.:
+		# The mill turnout is cut into the lip of the ravine; the stream stays below it.
+		var turn:=smoothstep(395.,420.,p.x)*(1.-smoothstep(442.,465.,p.x))
+		var shoulder:=center(p.x)-p.y
+		var pad:=turn*smoothstep(3.7,7.,shoulder)*(1.-smoothstep(11.8,17.,shoulder))
+		h=lerpf(h,natural_ground(road(p.x,false,-4.2))-.08,pad)
 	if absf(p.x-1112.)<15.:
 		var terrace:=road(1112.,false,6.6)
 		var w:=1.-smoothstep(4.,13.,p.distance_to(terrace))
@@ -69,6 +97,24 @@ func natural_ground(p:Vector2)->float:
 	var h:=crossfall(x)*clampf(z,-7.,7.)*(1.-smoothstep(10.,24.,d))+altitude(x)-depression+bank*(3.*sin(x*.024+z*.075)+3.8*sin(z*.064)+2.)
 	h+=smoothstep(36.,118.,-z)*(25.+14.*sin(x*.012)+9.*sin(z*.058))
 	h-=smoothstep(28.,125.,z-split)*(18.+12.*sin(x*.008))
+	# The orchard descends in cultivated steps; the spring has scoured a
+	# deeper channel on the opposite shoulder beyond the aqueduct.
+	if x>70. and x<180.:
+		var grove:=smoothstep(72.,97.,x)*(1.-smoothstep(143.,178.,x))
+		h-=grove*(3.4*smoothstep(6.4,10.,z)+4.8*smoothstep(13.,17.,z)+3.2*smoothstep(21.,27.,z))*(1.-smoothstep(44.,79.,z))
+		h+=grove*3.8*smoothstep(9.,19.,-z)
+	elif x>405. and x<485.:
+		var gorge:=smoothstep(405.,420.,x)*(1.-smoothstep(458.,485.,x))
+		var bank_side:=-z+.78*sin(x*.29)
+		h-=gorge*(1.8*smoothstep(7.1,10.5,bank_side)+6.7*smoothstep(14.4,20.5,bank_side))*(1.-smoothstep(23.,43.,bank_side))
+		h+=gorge*(5.1*smoothstep(8.,18.,z)+4.*smoothstep(19.,31.,z))*(1.-smoothstep(45.,70.,z))
+	# The waterfront occupies three cuts in the original hillside. Preserve the
+	# carriage lane and the old ground at both town limits.
+	if x>1493. and x<1620. and z< -5.4:
+		var edge:=smoothstep(1493.,1521.,x)*(1.-smoothstep(1600.,1620.,x))
+		var shore:=smoothstep(5.4,11.,-z)*(1.-smoothstep(53.,74.,-p.y))
+		var upper:=.34+2.75*smoothstep(17.4,22.7,-p.y)+3.90*smoothstep(31.5,36.2,-p.y)+4.1*smoothstep(46.,51.,-p.y)
+		h=lerpf(h,altitude(END)+upper,edge*shore)
 	h=lerpf(h,altitude(END)-.42,smoothstep(END-55.,END-24.,x)*smoothstep(2.,7.,p.y))
 	return lerpf(h,-5.2,smoothstep(END-85.,END-25.,x)*smoothstep(12.,20.,p.y))
 # Interpolate the same two triangles used by the landscape. On distant hills the
@@ -97,18 +143,46 @@ func surface(p:Vector2)->Vector3:
 		h=lerpf(a[hi].y,b[hi].y,t)+w*(b[lo].y-b[hi].y)
 	return Vector3(p.x,h,p.y)
 func road(x:float,old:=false,lateral:=0.)->Vector2:return Vector2(x,(branch(x) if old else center(x))+lateral)
+
+func ferry_reserve(p:Vector2)->bool:
+	if not ferry_basin or p.x<685. or p.x>885.:return false
+	return inlet.radius(self,p)<1.22 or (p.x>=770. and p.x<=877. and p.y>=branch(p.x)-5. and p.y<branch(p.x)+83.)
+
+func dry_bank(at: Vector3) -> bool:
+	if ferry_reserve(Vector2(at.x,at.z)):return false
+	if at.z < -44.0 or at.z > 300.0:
+		return true
+	var waterline := -3.8
+	if at.x > END-94.0 and at.x < END+116.0 and at.z > 12.0 and at.z < 157.0:
+		# The protected basin sits higher than the open sea. The sloping harbor
+		# mouth joins the two levels between these pairs of rectangular shores.
+		var reach := preload("res://white_sail_waterfront.gd").basin_fraction(Vector2(at.x-END, at.z))
+		var basin_height := surface(road(END)).y - .9
+		waterline = maxf(waterline,lerpf(basin_height,-4.09,smoothstep(0.0,1.0,reach)))
+	return at.y > waterline + .18
 func region(x:float)->int:
 	if x<280.:return 0
 	if x<FORK:return 1
 	if x<JOIN:return 2
 	if x<1312.:return 3
 	return 4
-func road_dist(p:Vector2)->float:return minf(absf(p.y-center(p.x)),absf(p.y-branch(p.x)))
+func road_dist(p:Vector2)->float:return minf(bay_lane_gap(p),minf(absf(p.y-center(p.x)),absf(p.y-branch(p.x))))
 func valid(p:Vector2)->bool:
+	if ferry_basin and absf(p.x-WATCH)<85. and inlet.radius(self,p)<1.02:return false
 	if p.x< -16. or p.x>END+18. or p.y<center(p.x)-40. or p.y>branch(p.x)+43.:return false
 	for obstacle in solids:
 		if absf(obstacle.x-p.x)<obstacle.y and Vector2(obstacle.x,obstacle.z).distance_squared_to(p)<obstacle.y*obstacle.y:return false
 	return true
+func vehicle_clear(p:Vector2,yaw:float)->bool:
+	if not valid(p):return false
+	var axle:=Vector2.from_angle(yaw)*1.63
+	for obstacle in solids:
+		if absf(p.x-obstacle.x)>obstacle.y+3.:continue
+		var center:=Vector2(obstacle.x,obstacle.z)
+		var nearest:=Geometry2D.get_closest_point_to_segment(center,p-axle,p+axle)
+		if center.distance_squared_to(nearest)<pow(obstacle.y+1.02,2):return false
+	return true
+
 func tint(p:Vector2)->Color:
 	var d:=road_dist(p)
 	var palette:=[Color("#94a56b"),Color("#c6ac77"),Color("#a8ac82"),Color("#848c81"),Color("#bbaf83")]
@@ -123,11 +197,14 @@ func mesh_strip(x0:int,x1:int)->void:
 	var rowsize:=0
 	for x in range(x0,x1+1,5):
 		var z0:=center(x);var z1:=branch(x)
-		var across:Array[float]=[-180.,-100.,-55.,-30.,-17.,-9.,-5.,-3.6,0.,3.6,5.,8.]
+		var across:Array[float]=[-180.,-100.,-55.,(-47. if x>1480 else -55.),(-36. if x>1480 else -30.),-30.,(-23. if x>1480 else -30.),-17.,(-12. if x>1480 else -17.),-9.,-5.,-3.6,0.,3.6,5.,8.]
 		for k in range(1,9):across.append(8.+maxf(0.,z1-z0-16.)*k/9.)
 		var side:=maxf(z1-z0,16.)
+		# Shared strip boundaries and the placement sampler use matching column indices.
+		if ferry_basin:
+			for off:float in [18.,22.,25.,29.,34.,40.,49.,58.,69.,78.,86.,92.,98.,104.,116.]:across.append(side+off)
 		for add:float in [-8.,-5.,-3.6,0.,3.6,5.,9.,16.,26.,42.,64.,110.,190.]:across.append(side+add)
-		rowsize=across.size()
+		across.sort();rowsize=across.size()
 		var samples:=PackedVector2Array()
 		for off in across:
 			var pt:=Vector2(x,z0+off)
@@ -141,41 +218,71 @@ func mesh_strip(x0:int,x1:int)->void:
 		if i%rowsize==rowsize-1:continue
 		for idx in [i,i+rowsize,i+1,i+1,i+rowsize,i+rowsize+1]:st.add_index(idx)
 	var mesh:=MeshInstance3D.new();mesh.mesh=st.commit()
-	mesh.material_override=terrain_material;mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(mesh)
+	mesh.material_override=terrain_material;add_child(mesh)
 
 func xf(at:Vector3,scale3:Vector3,yaw:=0.)->Transform3D:
 	return Transform3D(Basis(Vector3.UP,yaw).scaled(scale3),at)
-func scatter(mesh:Mesh,poses:Array[Transform3D],color:String)->void:
+func scatter(mesh:Mesh,poses:Array[Transform3D],color:String,finish:Material=null)->void:
 	if poses.is_empty():return
 	var batch:=MultiMesh.new();batch.transform_format=MultiMesh.TRANSFORM_3D;batch.mesh=mesh;batch.instance_count=poses.size()
 	for j in poses.size():batch.set_instance_transform(j,poses[j])
-	var item:=MultiMeshInstance3D.new();item.multimesh=batch;item.material_override=a.material(color);add_child(item)
+	var item:=MultiMeshInstance3D.new();item.multimesh=batch;item.material_override=finish if finish else a.material(color);add_child(item)
 func populate()->void:
-	var pine:=SphereMesh.new();pine.radial_segments=7;pine.rings=3
-	var bark:=CylinderMesh.new();bark.radial_segments=6
-	var rock:=SphereMesh.new();rock.radial_segments=6;rock.rings=3
-	var post:=BoxMesh.new()
+	preload("res://coast_wild_herbs.gd").plant(self)
+
+	var rock:=preload("res://quarry_stone.gd").fieldstone()
+	var post:=preload("res://road_marker.gd").shape()
 	for x in range(16,int(END),6):
 		var side:float=rng.randf_range(9.,69.)*(1. if rng.randf()>.50 else -1.)
 		var p:=road(x,side>0.,side);var h:=rng.randf_range(2.5,6.1)
-		if road_dist(p)<8. or (absf(x-WATCH)<28 or absf(x-CAMP)<30 or x>END-70):continue
+		if ferry_reserve(p) or road_dist(p)<8. or (absf(x-WATCH)<28 or absf(x-CAMP)<30 or x>END-70):continue
 		var here:=surface(p)
 		if region(x) in [0,2,4] or rng.randf()>.77:
-			near_trees.append(xf(here+Vector3.UP*h*.61,Vector3(h*.32,h,h*.35)))
-			trunks.append(xf(here+Vector3.UP*h*.18,Vector3(.25,h*.33,.25)))
+			if dry_bank(here):near_trees.append(xf(here+Vector3.UP*h*.55,Vector3(h*.32,h*1.10,h*.35)))
 		else:
 			var span:=rng.randf_range(1.8,7.3)
 			stone_transforms.append(xf(here,Vector3(span,span*rng.randf_range(.65,1.8),span*.93),rng.randf()*TAU))
 		for k in 2:
 			var patch:=road(x+k*2.,k==1,rng.randf_range(6.,11.)*(1. if k==1 else -1.))
-			grasses.append(xf(surface(patch)+Vector3.UP*.17,Vector3(1.2,.43,.9)))
+			if patch.x>1515. and patch.y>center(patch.x)+4.5:continue
+			if ferry_reserve(patch):continue
+			grasses.append(xf(surface(patch)-Vector3.UP*.03,Vector3(1.2,.43,.9)))
 	for x in range(28,int(END),23):
 		for side in [-1.,1.]:
 			var point:=road(x,side>0.,side*5.9)
 			waystones.append(xf(surface(point)+Vector3.UP*.46,Vector3(.30,.92,.32)))
+	preload("res://bell_bend_banks.gd").new().build(self)
 	bend_shoulder(120.,1.)
 	bend_shoulder(431.,-1.)
-	scatter(pine,near_trees,"#51745e");scatter(bark,trunks,"#86674f");scatter(rock,stone_transforms,"#a19986");scatter(pine,grasses,"#839861");scatter(post,waystones,"#d8c6a1")
+	for batch in [stone_transforms,grasses,near_trees,waystones]:
+		for i in range(batch.size()-1,-1,-1):
+			var pose:Transform3D=batch[i]
+			var at:=Vector2(pose.origin.x,pose.origin.z)
+			var radius:=minf(2.8,pose.basis.x.length()*.57)
+			if traffic_turnout(at,radius) or orchard_work_path(at,radius):batch.remove_at(i)
+	preload("res://mediterranean_canopy.gd").stand(self,preload("res://mediterranean_canopy.gd").cypress_mesh(0),near_trees)
+	scatter(rock,stone_transforms,"#a19986",preload("res://quarry_stone.gd").bedrock("#aeaa92",.55));scatter(preload("res://coast_wild_herbs.gd").stock(2),grasses,"#839861",preload("res://coast_wild_herbs.gd").stock(2).surface_get_material(0));scatter(post,waystones,"#d8c6a1",preload("res://road_marker.gd").finish())
+
+func orchard_work_path(p:Vector2,radius:float)->bool:
+	if p.x<231.-radius or p.x>252.+radius:return false
+	var local:=Vector2(p.x,p.y-center(p.x))
+	var closest:=Geometry2D.get_closest_point_to_segment(local,Vector2(234.5,11.2),Vector2(249.8,12.7))
+	return local.distance_squared_to(closest)<pow(1.45+radius,2.)
+
+func traffic_turnout(p:Vector2,radius:=0.)->bool:
+	var offset:=p.y-center(p.x)
+	if p.x>=395.-radius and p.x<=465.+radius:
+		var bay:=smoothstep(395.,424.,p.x)*(1.-smoothstep(438.,465.,p.x))
+		if bay>.035 and absf(offset+2.+7.*bay)<2.5+radius:return true
+	if p.x>=238.-radius and p.x<=261.+radius:
+		if offset>5.-radius and offset<15.4+radius:
+			var local:=Vector2(p.x,offset)
+			var path:=[Vector2(248.,5.05),Vector2(253.,8.2),Vector2(253.,12.15),Vector2(247.,14.)]
+			for i in 3:
+				if local.distance_to(Geometry2D.get_closest_point_to_segment(local,path[i],path[i+1]))<.88+radius:return true
+		var width:=3.05*smoothstep(238.,245.,p.x)*(1.-smoothstep(252.,261.,p.x))
+		return offset>3.-radius and offset<4.6+width+radius
+	return false
 
 func bend_shoulder(apex:float,outside:float)->void:
 	# Progressively closer stones trace the outside of the turn as it tightens.
@@ -188,24 +295,7 @@ func bend_shoulder(apex:float,outside:float)->void:
 		if apex<200. and offset in [-23.,5.]:
 			stone_transforms.append(xf(foot+Vector3.UP*.77,Vector3(.73,.41,.65)))
 		elif apex>400.:
-			grasses.append(xf(foot+Vector3(0,.38,-.72),Vector3(.74,.95,.54)))
-	for lateral in [-.92,.92]:
-		var ribbon:=SurfaceTool.new()
-		ribbon.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for j in 35:
-			var x:=apex-43.+j*2.
-			var wear:=smoothstep(0.,6.,j)*(1.-smoothstep(26.,34.,j))
-			for edge in [-1.,1.]:
-				var p:=road(x,false,lateral+outside*(.30+.62*wear)+edge*(.025+.12*wear))
-				ribbon.set_normal(Vector3.UP)
-				ribbon.add_vertex(surface(p)+Vector3.UP*.058)
-		var rut:=MeshInstance3D.new()
-		rut.mesh=ribbon.commit()
-		var earth:=StandardMaterial3D.new()
-		earth.albedo_color=Color("#a89170");earth.cull_mode=BaseMaterial3D.CULL_DISABLED
-		rut.material_override=earth;rut.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(rut)
-
+			grasses.append(xf(surface(p+Vector2(0.,-.72)),Vector3(.74,.95,.54)))
 func text3(parent:Node3D,pos:Vector3,words:String,size_px:=.010)->Label3D:
 	var l:=Label3D.new();parent.add_child(l);l.position=pos;l.billboard=BaseMaterial3D.BILLBOARD_ENABLED;l.text=words;l.font=preload("res://harbour_fonts.gd").body();l.font_size=30;l.pixel_size=size_px;l.modulate=Color("#ffe9b6");l.outline_size=8;return l
 func block(p:Vector2,r:float)->void:solids.append(Vector3(p.x,r,p.y))
@@ -219,61 +309,87 @@ func frameset(parent:Node3D,at:Vector3)->Node3D:
 	return mount
 func build_sites()->void:
 	var yard:=site(road(0));stations.yard=yard;frame=frameset(yard,Vector3(-3,0,-5))
+	for timber:MeshInstance3D in frame.get_children():
+		timber.material_override=preload("res://foundry_lift.gd").gantry_stock()
+	# Light reflected off the pale casting apron reaches the striker's shadow side.
+	var bounce:=OmniLight3D.new()
+	frame.add_child(bounce)
+	bounce.position=Vector3(-2.19,1.31,1.04)
+	bounce.light_color=Color("#ffd9ac")
+	bounce.light_energy=.48
+	bounce.omni_range=4.5
+	bounce.omni_attenuation=1.7
+	bounce.light_specular=.25
 	craft.villa(yard,Vector3(-19,0,-14),7.,4.4,.2,1)
 	for z in [-6.52,-3.48]:
 		a.column(yard,Vector3(-.5,0,z),3.)
 	a.beam(yard,Vector3(-.5,3.15,-6.52),Vector3(-.5,3.15,-3.48),.25,"#ac8163")
 	apprentice=a.courier(yard,true);apprentice.position=Vector3(-5.76,0,-5.98);apprentice.rotation.y=.54
-	preload("res://zephyr_people.gd").new().costume(apprentice,"miller")
+	# The mould maker wears his own shop leathers, fitted after the speaking rig binds.
 	var camp:=site(road(CAMP,true,10.));stations.camp=camp
 	craft.cloth(camp,Vector3(0,3.3,-.8),4.2,"#b96846")
 	for x in [-1.9,1.9]:a.beam(camp,Vector3(x,0,-.7),Vector3(x,3.34,-.7),.09,"#77614b")
 	craft.barrel(camp,Vector3(1.8,0,1.8),.8);a.crate(camp,Vector3(-1.2,0,0),1.2)
 	helper=a.courier(camp,true);helper.position=Vector3(.46,0,.2)
 	var watch:=site(road(WATCH,true,8.6));stations.watch=watch
-	a.box(watch,Vector3(0,.10,0),Vector3(6,.3,4),"#c5ad88")
-	a.box(watch,Vector3(0,.81,0),Vector3(2.6,.24,.7),"#926f4a")
+	var terrace:=a.box(watch,Vector3(0,.10,0),Vector3(6,.3,4),"#c5ad88")
+	terrace.material_override=preload("res://quarry_stone.gd").blocks("#c5af8e","#91816d")
+	var bench:=a.box(watch,Vector3(0,.81,0),Vector3(2.6,.24,.7),"#926f4a")
+	var oak:=ShaderMaterial.new()
+	oak.shader=preload("res://inn_serving_table.gdshader")
+	oak.set_shader_parameter("oak_scan",preload("res://art/westwind_timber.jpg"))
+	bench.material_override=oak
 	for x in [-.99,.99]:a.box(watch,Vector3(x,.42,0),Vector3(.17,.7,.53),"#7b634e")
 	elder=a.courier(watch,true);elder.position=Vector3(-.2,.17,-.86);elder.rotation.y=PI
-	preload("res://zephyr_people.gd").new().costume(elder,"priest")
+	preload("res://old_ferryman.gd").new().dress(elder)
 	cup=a.group(elder,Vector3(-.29,1.06,.41))
-	a.cyl(cup,Vector3(0,-.02,0),.13,.17,.26,"#9aaba5")
-	a.cyl(cup,Vector3.UP*.115,.152,.152,.013,"#564b41")
-	a.ring(cup,Vector3.UP*.122,.161,.015,"#e1c084")
+	var enamel:=ShaderMaterial.new()
+	enamel.shader=preload("res://cup_enamel.gdshader")
+	var cup_wall:=MeshInstance3D.new()
+	cup_wall.mesh=preload("res://ferryman_cup.gd").make_shell()
+	cup_wall.material_override=enamel;cup.add_child(cup_wall)
 	a.ring(cup,Vector3(-.16,.02,0),.081,.022,"#a79f85").rotation.x=PI/2
 	var spoon:=a.group(elder.get_node("ArmR"),Vector3(0,-.43,.08))
 	a.beam(spoon,Vector3(-.02,0,0),Vector3(-.42,.04,.04),.019,"#bc9d73")
 	a.ball(spoon,Vector3(-.44,.045,.04),Vector3(.15,.061,.12),"#c0aea0")
-	for side in [-1.,1.]:
-		var tuft:=a.ball(elder,Vector3(side*.12,1.405,.31),Vector3(.24,.082,.10),"#c3b39b")
-		tuft.rotation.z=side*.16
 	var port:=site(road(END));stations.port=port;harbor_frame=frameset(port,Vector3(1.8,0,6.5))
 	var timber:=ShaderMaterial.new()
 	timber.shader=preload("res://port_oiled_timber.gdshader")
 	for beam:MeshInstance3D in harbor_frame.get_children():
 		beam.material_override=timber
-	for j in 4:
-		craft.villa(port,Vector3((j-1)*9.2,0,-11.-j%2*3),6.6,3.5+j%3,-PI*.13,j%3)
-	for j in 27:a.box(port,Vector3((j-13)*.65,-.12,12.5),Vector3(.63,.28,8.6),"#ac8967")
+	var pier:=ShaderMaterial.new()
+	pier.shader=preload("res://white_sail_pier.gdshader")
+	pier.set_shader_parameter("timber",preload("res://art/westwind_timber.jpg"))
+	for j in 27:
+		var plank:=a.box(port,Vector3((j-13)*.65,-.12,12.5),Vector3(.63,.28,8.6),"#ac8967")
+		plank.material_override=pier
 	var tower:=a.group(port,Vector3(19,0,8.3))
 	var tower_stone:=a.cyl(tower,Vector3.UP*3.1,1.8,1.26,6.2,"#d5bf9b")
 	tower_stone.material_override=craft.mineral("#c3b495","#9d917f")
 	far_lamp=a.ball(tower,Vector3.UP*6.9,Vector3(1.1,1.35,1.1),"#ffcf72",true)
+	preload("res://white_sail_exchange.gd").new().lantern(tower,far_lamp)
+	beacon_lantern.build(far_lamp)
 	for j in 5:a.column(port,Vector3(-7.+j*4.,-.6,16.8),1.55)
 	ferry=a.group(port);boat_from=Vector3(28.,-.7,52.)
 	architecture.make_ferry(ferry)
 	captain=a.courier(ferry,true);preload("res://bell_household.gd").new().dress(captain,true);captain.position=Vector3(1.,.2,0);captain.rotation.y=-PI/2
 	ferry.position=boat_from
 	var basin:=a.box(port,Vector3(11,-1.,59.),Vector3(102.,.20,88.),"#5798a1")
-	var sea_mat:=ShaderMaterial.new();sea_mat.shader=preload("res://tide_sea.gdshader");basin.material_override=sea_mat
+	var sea_mat:=ShaderMaterial.new();sea_mat.shader=preload("res://tide_sea.gdshader");basin.material_override=sea_mat;sea_mat.set_shader_parameter("harbour_shelf",true)
 	for point:float in [65.,FORK-9.,FORK+95.,FORK+105.,WATCH-65.,WATCH+65.,JOIN+45.,PLATEAU+180.,END-50.]:
 		var old:bool=point>FORK and point<JOIN
 		var p:=road(point,old,7.);var shrine:=site(p)
 		a.column(shrine,Vector3.ZERO,1.48);a.cyl(shrine,Vector3.UP*1.72,.39,.54,.4,"#9a785b")
 		var glow:=a.ball(shrine,Vector3.UP*2.12,Vector3(.52,.71,.52),"#e8b467",true);beacons.append(glow);beacon_points.append(p);block(p,.68)
 func build()->void:
+	survey_bay_lane()
+	if ferry_basin:inlet.level=natural_ground(road(WATCH,true,9.))-2.4
 	rng.seed=31644;terrain_material.shader=preload("res://bell_ground.gdshader")
+	terrain_material.set_shader_parameter("limestone_scan",preload("res://art/limestone_scan.jpg"))
+	terrain_material.set_shader_parameter("aggregate",preload("res://art/lodge_gravel.jpg"))
+	terrain_material.set_shader_parameter("hillside_scrub",preload("res://art/hillside_scrub.jpg"))
 	for x in range(-30,int(END)+30,150):mesh_strip(x,x+150)
 	populate();build_sites()
+	if ferry_basin:inlet.build(self)
 	waters=a.box(self,Vector3(END*.5,-4.,128),Vector3(END*2.+600,.4,344),"#478e96")
-	var wave:=ShaderMaterial.new();wave.shader=preload("res://tide_sea.gdshader");waters.material_override=wave
+	var wave:=ShaderMaterial.new();wave.shader=preload("res://tide_sea.gdshader");waters.material_override=wave;wave.set_shader_parameter("harbour_shelf",true)

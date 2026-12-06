@@ -18,9 +18,10 @@ var fork_cloths:Array[MeshInstance3D]=[]
 var quay_canvas:=ShaderMaterial.new()
 var echo_pennants:Array[Node3D]=[]
 var pennant_stations:Array[float]=[]
-var foundry_lantern:Node3D
 var daughter:Node3D
+var skiff_bow_lamp:Node3D
 var skiff:Node3D
+var red_sail_skipper:=preload("res://red_sail_skipper.gd").new()
 var jar:Node3D
 var mended_rim:Node3D
 var clay_light:Node3D
@@ -36,55 +37,23 @@ func build(v)->void:
 	horizon();terraces();stoneway();villages();foundry();harbor();wind_posts();listening_bend();memorial();verge_life();shore_grass();loading_alley()
 func anchor(x:float,z:float,old:=false)->Node3D:return valley.site(valley.road(x,old,z))
 func batch(n:Node3D,far:=310.)->void:
-	craft.batch(n)
-	for mesh in n.get_children():mesh.visibility_range_end=far;mesh.visibility_range_end_margin=35.
+	craft.batch(n,far,35.)
 func horizon()->void:
-	# Long continuous silhouettes fill the horizon even on the outward corners.
-	for back in [-1.,1.]:
-		var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var ridge:=PackedVector3Array()
-		for x in range(-344,1960,34):
-			var coast:float=valley.center(clampf(x,0.,valley.END));var wave:=sin(x*.011+back*.7);var r:float=absf(sin(x*.0045+back))
-			for j in 4:
-				var distance:float=[100.,180.,265.,450.][j] if back<0. else [155.,255.,335.,570.][j]
-				var elev:float=[-15.,48.+22*wave,67.+57*r+17*wave,-23.][j] if back<0. else [-24.,-18.,26.+31*r+15*wave,-26.][j]
-				var py:float=valley.altitude(clampf(x,0.,valley.END))*(.7 if back<0. else .19)+elev
-				ridge.append(Vector3(x,py,coast+back*(distance+16*wave)))
-		for i in range(ridge.size()-4):
-			if i%4==3:continue
-			for tri in [[i,i+4,i+1],[i+1,i+4,i+5]]:
-				var norm:Vector3=(ridge[tri[1]]-ridge[tri[0]]).cross(ridge[tri[2]]-ridge[tri[0]]).normalized()
-				if norm.y<0:norm=-norm
-				for j in tri:st.set_normal(norm);st.add_vertex(ridge[j])
-		var m:=MeshInstance3D.new();m.mesh=st.commit();m.material_override=a.material("#657f7e" if back<0 else "#849e9a");m.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED;m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;valley.add_child(m)
-	var cloud_mesh:=SphereMesh.new();cloud_mesh.radial_segments=10;cloud_mesh.rings=4
-	var clouds:Array[Transform3D]=[]
-	for i in 120:
-		var x:=rng.randf_range(-400,1800);var z:=rng.randf_range(-490,490);var y:=rng.randf_range(155,250)
-		var w:=rng.randf_range(18,68)
-		for l in 3:clouds.append(valley.xf(Vector3(x+l*w*.58,y+sin(l*2.)*w*.07,z+l*4),Vector3(w,.13*w,w*.5)))
-	valley.scatter(cloud_mesh,clouds,"#dadbd0");valley.get_child(-1).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for side:float in [-1.,1.]:
+		preload("res://limestone_range.gd").build(valley,side)
+	# The shared daylight sky draws the cloud field. Resume the authored roadside layout.
+	rng.state=92204611426334711
 
 func terraces()->void:
-	# Shared meshes keep hundreds of hand-placed terraces inexpensive.
-	var olive:=SphereMesh.new();olive.radial_segments=9;olive.rings=4
-	var foliage:Array[Transform3D]=[];var light:Array[Transform3D]=[];var timber:Array[Transform3D]=[];var walls:Array[Transform3D]=[];var cypress:Array[Transform3D]=[]
-	for district:Vector2 in [Vector2(64,244),Vector2(464,554),Vector2(728,956),Vector2(1340,1520)]:
-		for x in range(int(district.x),int(district.y),11):
-			for row in 4:
-				var side:=(-1. if int(district.x)%3==1 else 1.)
-				var p:Vector2=valley.road(x+rng.randf_range(-1.2,1.2),side>0,side*(10.+row*8.)+rng.randf_range(-1.1,1.1));var at:Vector3=valley.surface(p);var h:=rng.randf_range(2.6,4.6)
-				timber.append(valley.xf(at+Vector3.UP*h*.30,Vector3(.38,h*.63,.37),rng.randf()*PI))
-				for j in 4:
-					var az:=j*TAU/4.+x*.05;var canopy:Vector3=at+Vector3(cos(az)*h*.20,h*(.65+.07*sin(az)),sin(az)*h*.20)
-					(light if j==1 else foliage).append(valley.xf(canopy,Vector3(h*.77,h*.59,h*.65),az))
-				if row==0 and x%3==0:cypress.append(valley.xf(valley.surface(p+Vector2(3.1,1.5))+Vector3.UP*3.,Vector3(1.6,7.,1.55)))
-		for x in range(int(district.x),int(district.y),3):
-			var p:Vector2=valley.road(x,false,-7.8);var q:Vector2=valley.road(x+3,false,-7.8)
-			var u:Vector3=valley.surface(p);var v:Vector3=valley.surface(q)
-			var tr:=Transform3D.IDENTITY.looking_at((v-u).normalized(),Vector3.UP).scaled_local(Vector3(.76,rng.randf_range(.63,.94),u.distance_to(v)*.99))
-			tr.origin=(u+v)*.5+Vector3.UP*.28;walls.append(tr)
-	valley.scatter(olive,foliage,"#48654f");valley.scatter(olive,light,"#728969");valley.scatter(BoxMesh.new(),timber,"#745a47");valley.scatter(olive,cypress,"#2d584a");valley.scatter(BoxMesh.new(),walls,"#998c71")
+	preload("res://bell_orchard_plots.gd").place(valley)
+	# Scenery downstream has an authored deterministic seed.
+	rng.state=-87884183259693925
+
+func plant_rows(poses:Array[Transform3D])->void:
+	for variant in 3:
+		var group:Array[Transform3D]=[]
+		for i in range(variant,poses.size(),3):group.append(poses[i])
+		preload("res://mediterranean_canopy.gd").stand(valley,preload("res://lodge_olive.gd").row_mesh(variant),group)
 
 func arc(p:Node3D,center:Vector3,r:float,d:float)->void:
 	var col:="#bba68a"
@@ -97,36 +66,24 @@ func arc(p:Node3D,center:Vector3,r:float,d:float)->void:
 		block.rotation.x=PI*.5-az
 	a.box(p,center+Vector3(0,4.1+r,0),Vector3(d+.28,.35,(r+.86)*2.),"#ab9374")
 func stoneway()->void:
-	for x in [294.,335.,404.,1072.,1125.,1284.]:
-		var cut:=anchor(x,-15.)
-		for k in 5:
-			var q:=Vector3(float(k-2)*8.,4.+(k%2)*2.,-4.-absf(2-k)*1.6)
-			var world:=Vector2(cut.global_position.x+q.x,cut.global_position.z+q.z)
-			var depth:=11.+(k%3)*4.
-			# Seat the whole cliff foot into the downhill side of the cut.
-			var foot:float=valley.ground(world)
-			for sx in [-6.5,6.5]:
-				for sz in [-4.,4.]:foot=minf(foot,valley.ground(world+Vector2(sx,sz)))
-			q.y=foot-cut.global_position.y+depth*.29
-			craft.outcrop(cut,q,Vector3(16.,depth,9.+(k%2)*6.),int(x)+k)
-		batch(cut,410.)
-	var crossing:=anchor(416,0)
-	for k in range(-3,4):arc(crossing,Vector3(0,-.3,k*11.4),4.85,2.35)
-	batch(crossing,470.)
+	preload("res://bell_pass_cut.gd").build(valley)
+	preload("res://bell_channel_bridge.gd").build(valley)
 	var ruin:=anchor(1068,-12.)
 	for k in range(0,3):arc(ruin,Vector3(k*1.6,0,-k*8.55),3.42,2.2)
 	batch(ruin,410.)
-	for x in range(299,440,19):
-		var bank:=anchor(x,10.+rng.randf_range(1.,4.))
-		craft.outcrop(bank,Vector3(0,1.6,0),Vector3(8.,4.,5.),x);batch(bank,190.)
+	# Keep the authored downstream prop and village layout deterministic.
+	rng.state=8126012593993268907
 
 func villages()->void:
-	for info:Vector3 in [Vector3(49,19,4),Vector3(158,-28,3),Vector3(472,28,5),Vector3(664,-34,4),Vector3(788,27,3),Vector3(1004,-35,3),Vector3(1348,-28,3),Vector3(1532,-17,6)]:
+	for info:Vector3 in [Vector3(49,19,4),Vector3(158,-28,3),Vector3(472,28,5),Vector3(664,-34,4),Vector3(788,27,3),Vector3(1004,-35,3),Vector3(1348,-28,3)]:
 		for i in int(info.z):
 			var x:=info.x+(i%3)*12.+rng.randf_range(-2.,2.);var s:=signf(info.y)
-			var n:=anchor(x,info.y+s*floori(i/3.)*12.,info.x==788)
+			var shore_offset:float=-23. if valley.ferry_basin and info.x==788 else info.y
+			var n:=anchor(x,shore_offset+s*floori(i/3.)*12.,info.x==788)
 			var width:=rng.randf_range(4.5,7.7)
 			var villa:=craft.villa(n,Vector3.ZERO,width,rng.randf_range(2.8,5.2),rng.randf_range(-.3,.3),i%3)
+			if valley.ferry_basin and info.x==788:
+				valley.block(Vector2(n.position.x,n.position.z),width*.5)
 			var floor_y:=n.global_position.y
 			for sx in [-.5,.5]:
 				for sz in [-.36,.36]:
@@ -158,13 +115,13 @@ func foundry()->void:
 	for z in [-10.,-7.,-3.,1.]:
 		var wall:=a.box(workshop,Vector3(-9.,.65,z),Vector3(.72,1.3,3.),"#bea787");wall.material_override=craft.mineral("#bea787","#8d7863")
 	batch(workshop,210.)
-	var warm:=a.group(yard,Vector3(-5,1.23,-9.25));foundry_lantern=a.ball(warm,Vector3.ZERO,Vector3(.6,.6,.2),"#eac17a")
 	# The wings printed on the lading seal flank the foundry gate.
 	for z in [-6.52,-3.48]:
 		a.ring(yard,Vector3(-.5,3.45,z),.29,.045,"#ad945f").rotation.x=PI*.5
 
 func harbor()->void:
 	var port:Node3D=valley.stations.port;var docks:=a.group(port)
+	preload("res://white_sail_waterfront.gd").new().build(port,valley)
 	for side in [-1.,1.]:
 		for k in 5:
 			var x:float=side*(6.+k*2.2);a.cyl(docks,Vector3(x,-.16,16.6),.17,.19,2.55,"#796451")
@@ -181,18 +138,22 @@ func harbor()->void:
 	quay_canvas.shader=preload("res://port_suncloth.gdshader")
 	canvas.material_override=quay_canvas
 	port.add_child(canvas)
-	canvas.position=Vector3(-5,3.3,4.2)
+	var shade_origin:=Vector3(-8.4,0.,-6.95)
+	canvas.position=shade_origin+Vector3.UP*3.3
 	canvas.custom_aabb=AABB(Vector3(-2.19,-1.1,-.12),Vector3(4.38,1.6,2.2))
 	canvas.visibility_range_end=120.
 	for side in [-1.,1.]:
-		a.beam(docks,Vector3(-5.+side*2.,1.45,4.40),Vector3(-5.+side*2.,2.88,5.99),.045,"#776852")
-	for side in [-1,1]:a.beam(docks,Vector3(-5+side*2,0,4.4),Vector3(-5+side*2,3.35,4.4),.077,"#866c4e")
+		a.beam(docks,shade_origin+Vector3(side*2.,1.45,.20),shade_origin+Vector3(side*2.,2.88,1.79),.045,"#776852")
+	for side in [-1,1]:a.beam(docks,shade_origin+Vector3(side*2,0,.2),shade_origin+Vector3(side*2,3.35,.2),.077,"#866c4e")
 	batch(docks,235.)
 	daughter=a.courier(port,true);daughter.position=Vector3(-4,0,10.4);daughter.rotation.y=-PI*.6
 	preload("res://bell_household.gd").new().dress(daughter)
 	skiff=a.group(port,Vector3(36,-.74,48))
-	preload("res://family_skiff.gd").new().build(skiff)
-	var passenger:=a.courier(skiff);passenger.position=Vector3(-.85,.32,.03);passenger.scale=Vector3.ONE*.72
+	var family:=preload("res://family_skiff.gd").new()
+	family.build(skiff);skiff_bow_lamp=family.sign
+	var passenger:=a.courier(skiff,true)
+	red_sail_skipper.dress(passenger)
+	passenger.position=Vector3(-.85,.32,.03);passenger.scale=Vector3.ONE*.90
 	skiff.hide()
 
 func wind_posts()->void:
@@ -325,10 +286,14 @@ func animate(t:float,p:Vector2,foghorn:float,blessed:bool,echo_age:=10.,echo_sta
 
 
 func verge_life()->void:
+	var olives:Array[Transform3D]=[]
+	var oaks:Array[Transform3D]=[]
 	var patterns:Dictionary={}
-	for name in ["tree_oak","tree_small","plant_bushDetailed","grass_large","flower_redA","flower_purpleA","flower_yellowB","rock_smallB"]:
+	for name in ["plant_bushDetailed","grass_large","flower_redA","flower_purpleA","flower_yellowB","rock_smallB"]:
 		patterns[name]=[]
 	for x in range(30,int(valley.END)-40,4):
+		if (x-30)%144==0:
+			roadside_stand(olives,oaks)
 		var side:=1. if rng.randf()>.5 else -1.
 		var old:bool=side>0. and x>valley.FORK and x<valley.JOIN
 		var place:Vector2=valley.road(x+rng.randf_range(-1.6,1.6),old,side*rng.randf_range(5.5,10.2))
@@ -339,14 +304,33 @@ func verge_life()->void:
 		var h:=rng.randf_range(.33,.82) if pack!="plant_bushDetailed" else rng.randf_range(.9,1.5)
 		for j in 3:
 			var patch:=place+Vector2(rng.randf_range(-1.5,1.5),rng.randf_range(-1.7,1.7))
+			if patch.x>1515. and patch.y>valley.center(patch.x)+4.5:continue
+			if valley.ferry_reserve(patch):continue
 			patterns[pack].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*h),valley.surface(patch)))
 		if x%3==0:
 			var tree_x:float=x+rng.randf_range(-3.,3.);var p:Vector2=valley.road(tree_x,old,side*rng.randf_range(11.,37.))
 			if absf(x-valley.CAMP)<20. or absf(x-valley.WATCH)<21.:continue
-			var tree:="tree_small" if valley.region(x)==3 or rng.randf()<.22 else "tree_oak"
+			var small:bool=valley.region(x)==3 or rng.randf()<.22
 			var height:=rng.randf_range(3.25,6.3)
-			patterns[tree].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*height),valley.surface(p)))
+			var angle:=rng.randf()*TAU
+			var pose:=Transform3D(Basis(Vector3.UP,angle).scaled(Vector3.ONE*height*.51),valley.surface(p))
+			if not valley.dry_bank(pose.origin):continue
+			if valley.ferry_reserve(p):continue
+			if small or (tree_x>385. and tree_x<477.):olives.append(pose)
+			else:oaks.append(pose)
+	roadside_stand(olives,oaks)
 	for key:String in patterns:
+		if key=="rock_smallB":
+			# These kit rocks have opaque flat dirt bases; use the same chipped
+			# limestone as the surrounding road cut, seated into its actual slope.
+			var ledge:Array[Transform3D]=[]
+			for pose:Transform3D in patterns[key]:
+				var size:=pose.basis.get_scale().x
+				var rock_pose:=pose.scaled_local(Vector3(1.86,.93,1.44))
+				rock_pose.origin.y+=size*.10
+				ledge.append(rock_pose)
+			valley.scatter(preload("res://quarry_stone.gd").fieldstone(),ledge,"#a39b84",preload("res://quarry_stone.gd").bedrock("#aa9b7c",.37))
+			continue
 		var source:=a.prop(valley,"garden/"+key,Vector3.ZERO,1.)
 		for node:MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
 			# Copy overrides into the shared mesh resource once for this species.
@@ -354,39 +338,25 @@ func verge_life()->void:
 			for j in model.get_surface_count():
 				var mat:=node.get_surface_override_material(j)
 				if mat:
-					var original:=node.mesh.surface_get_material(j)
-					if original and original.resource_name=="leafsGreen":mat=a.material("#45724e" if key=="tree_oak" else "#668257")
-					elif original and original.resource_name=="woodBark":mat=a.material("#795d46")
 					model.surface_set_material(j,mat)
 			var arr:MultiMesh=MultiMesh.new();arr.transform_format=MultiMesh.TRANSFORM_3D;arr.mesh=model;arr.instance_count=patterns[key].size()
 			var local:=source.global_transform.affine_inverse()*node.global_transform
 			for j in arr.instance_count:arr.set_instance_transform(j,patterns[key][j]*local)
 			var n:=MultiMeshInstance3D.new();n.multimesh=arr;valley.add_child(n)
-			if not key.begins_with("tree"):n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		source.free()
+
+func roadside_stand(olives:Array[Transform3D],oaks:Array[Transform3D])->void:
+	plant_rows(olives)
+	for variant in 3:
+		var group:Array[Transform3D]=[]
+		for i in range(variant,oaks.size(),3):group.append(oaks[i])
+		preload("res://mediterranean_canopy.gd").stand(valley,preload("res://lodge_olive.gd").holm_oak(variant),group)
+	olives.clear()
+	oaks.clear()
 
 func shore_grass()->void:
 	# One small clump is instanced in windrows on the sea road and on the exposed ridge.
-	var tufts:=SurfaceTool.new();tufts.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for stem in 13:
-		var az:=stem*2.39996
-		var base:=Vector3(cos(az)*.45,0.,sin(az)*.60)
-		var spread:=Vector3(cos(az)*.54,0.,sin(az)*.61)
-		var width:=Vector3(-sin(az),0.,cos(az))*.050
-		var height:=.62+.42*absf(sin(az*2.3))
-		for row in 5:
-			for corner:Vector2 in [Vector2(0,0),Vector2(1,1),Vector2(1,0),Vector2(0,0),Vector2(0,1),Vector2(1,1)]:
-				var u:float=(row+corner.y)/5.
-				var center:=base+Vector3.UP*(height*u)+spread*u*u
-				var edge:float=(corner.x*2.-1.)*(.24+.76*sin(u*PI)) if u<.99 else 0.
-				tufts.set_uv(Vector2(0.,u));tufts.set_normal(Vector3.UP)
-				tufts.set_color(Color("#455d49").lerp(Color("#a7a67e"),u).srgb_to_linear())
-				tufts.add_vertex(center+width*edge)
-		if stem%3:continue
-		var plume:=base+Vector3.UP*height+spread
-		for corner:Vector2 in [Vector2(-1,0),Vector2(0,1),Vector2(1,0),Vector2(-1,0),Vector2(1,0),Vector2(0,-.8)]:
-			tufts.set_uv(Vector2(1,1));tufts.set_color(Color("#c4b991").srgb_to_linear());tufts.set_normal(Vector3.UP)
-			tufts.add_vertex(plume+width*corner.x+Vector3(.085,.134,.025)*corner.y)
 	var transforms:Array[Transform3D]=[]
 	var grass_rng:=RandomNumberGenerator.new();grass_rng.seed=53117
 	for span:Vector2i in [Vector2i(515,649),Vector2i(1230,1548)]:
@@ -397,31 +367,18 @@ func shore_grass()->void:
 				for cluster in grass_rng.randi_range(2,5):
 					var sx:float=x+grass_rng.randf_range(-1.3,1.3)
 					var width:=grass_rng.randf_range(4.8,11.8)
-					if sx<650. and side>0.:continue
+					if (sx<650. or sx>1513.) and side>0.:continue
 					var foot:Vector2=valley.road(sx,false,width*side)
 					var angle:float=(valley.road(sx+1.)-valley.road(sx)).angle()
 					var scale:=grass_rng.randf_range(.70,1.35)
 					var basis:=Basis(Vector3.UP,-angle+grass_rng.randf_range(-.3,.3)).scaled(Vector3.ONE*scale)
 					transforms.append(Transform3D(basis,valley.surface(foot)-Vector3.UP*.04))
-	var mesh:=tufts.commit()
 	grass_wave.shader=preload("res://bell_shore_grass.gdshader")
-	var tiles:Dictionary[int,Array]={}
-	for transform in transforms:
-		var index:=floori(transform.origin.x/64.)
-		if not tiles.has(index):tiles[index]=[]
-		tiles[index].append(transform)
-	for index in tiles:
-		var group:Array=tiles[index]
-		var center:Vector3=group[group.size()/2].origin
-		var foliage:=MultiMesh.new();foliage.transform_format=MultiMesh.TRANSFORM_3D;foliage.mesh=mesh
-		foliage.instance_count=group.size()
-		for i in group.size():
-			var transform:Transform3D=group[i];transform.origin-=center
-			foliage.set_instance_transform(i,transform)
-		var patch:=MultiMeshInstance3D.new();patch.multimesh=foliage;patch.material_override=grass_wave
-		patch.position=center;patch.visibility_range_end=190.;patch.visibility_range_end_margin=20.
-		patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;valley.add_child(patch)
-
+	preload("res://coastal_sward.gd").place(valley,transforms,grass_wave)
+	for span:Vector2i in [Vector2i(33,168),Vector2i(194,346),Vector2i(367,477)]:
+		var route:=PackedVector2Array()
+		for x in range(span.x,span.y,4):route.append(valley.road(x))
+		preload("res://coastal_sward.gd").verge(valley,route,4.7,span.x,grass_wave)
 
 func loading_alley()->void:
 	var yard:Node3D=valley.stations.yard;var root:=a.group(yard)

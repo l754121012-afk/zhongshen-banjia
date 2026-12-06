@@ -1,5 +1,0 @@
-sound (声音): evidence matches
-dock (场景与动画): evidence matches
-boat (玩法与引导): evidence matches
-install (交互与 QA): evidence matches
-kiln (动作与镜头): evidence matches

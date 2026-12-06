@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://quarry_limestone.gdshaderinc"
+varying vec3 world_metres;
 uniform sampler2D aggregate : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief_map : repeat_disable, filter_linear;
 uniform vec4 limestone : source_color = vec4(.89,.79,.62,1.);
@@ -9,7 +11,7 @@ uniform vec4 pasture : source_color = vec4(.55,.62,.37,1.);
 varying vec3 point;
 varying vec3 axis;
 varying vec3 bed;
-void vertex(){point=VERTEX;axis=NORMAL;bed=COLOR.rgb;}
+void vertex(){world_metres=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;point=VERTEX;axis=NORMAL;bed=COLOR.rgb;}
 float relief_height(vec2 position){
 	return textureLod(relief_map,(position+vec2(48.,24.))/vec2(96.,48.),0.).r*26.-2.;
 }
@@ -36,6 +38,8 @@ void fragment(){
 	float split=abs(fract(point.x*.19+point.y*.07+plane*.23+slip)-.50);
 	float seam=1.-smoothstep(.016,.054,split);
 	stone*=1.-.38*seam*(1.-bed.g)*smoothstep(.25,.63,plane);
+	vec3 block=quarry_section(aggregate,world_metres,axis,1.25);
+	stone=quarry_limestone(stone,block,axis.y,1.-smoothstep(.07,1.24,point.y));
 	vec3 dye=mix(stone,turf,cover*.92);
 	dye*=bed.r;
 	// Light reflected from the bay is cooler inside a cleft. Sample the

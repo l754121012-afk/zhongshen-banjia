@@ -19,8 +19,7 @@ var splashes:Array[Node3D]=[]
 var spray_age:=2.
 var at_spray:=Vector3.ZERO
 var splintered:=false
-var birds:Array[Node3D]=[]
-var starting:Array[Vector3]=[]
+var birds:=preload("res://mountain_gull.gd").new()
 
 func make_goat(parent:Node3D,i:int)->Node3D:
 	var n:=art.group(parent);var white:="#d7ccae" if i%3 else "#967a5f"
@@ -61,12 +60,7 @@ func build(owner_node)->void:
 		art.ball(land,land.surface(p)+Vector3.UP*.045,Vector3(1.5,.21,1.1),"#a49d89",true)
 	for i in 12:
 		var drop:=art.ball(land,Vector3.ZERO,Vector3.ONE,"#b8ded6",true);drop.hide();splashes.append(drop)
-	for i in 13:
-		var b:=art.group(land);var p:=Vector3.ZERO
-		for side in [-1,1]:
-			var wing:=art.box(b,Vector3(.01,.03,.27*side),Vector3(.17,.045,.59),"#e8debc");wing.rotation.x=side*.22
-		art.ball(b,Vector3.ZERO,Vector3(.32,.12,.12),"#a8a192")
-		birds.append(b);starting.append(p);b.hide()
+	land.add_child(birds);birds.make()
 func update_goat(i:int,u:float,t:float)->void:
 	var q:=clampf((u-.28*i)/4.3,0.,1.);var start:=Vector2(HERD+(i%3-1)*1.85+(i/3)*1.33,-8.-i%2*.96)
 	var offset:=start+Vector2(sin(q*PI+.74*i)*q*1.65,17.*smoothstep(0.,1.,q))
@@ -76,7 +70,7 @@ func update_goat(i:int,u:float,t:float)->void:
 	for j in 4:goats[i].get_node("Hoof"+str(j)).rotation.z=sin(t*8.+i+j*2.42)*(.44 if mv else .035)
 func on_echo()->void:
 	if absf(game.pos.x-HERD)<79. and not herd_passed:
-		herd_called=true;herd_age=maxf(1.,herd_age);game.tell("头羊认出了铃音。牧人举起手杖，让羊群先把车道让出来。",4.)
+		herd_called=true;herd_age=maxf(1.,herd_age);game.tell("牧人：哦，认得车上的钟啊？我叫了你们半天，有它好使么！",4.)
 	for i in ROCKS.size():
 		if rock_age[i]<0. and ROCKS[i]-game.pos.x>0. and ROCKS[i]-game.pos.x<72. and land.road_dist(game.pos)<22. and not game.old_road:
 			rock_age[i]=0.;game.tell("钟声震松了岩石。前面有落石，慢一点。",4.,2)
@@ -90,30 +84,46 @@ func active_rock()->int:
 func damage(amount:float,words:String)->void:
 	var loss:=amount*(.78 if game.packed or game.fitted else 1.)
 	game.hp=maxf(0.,game.hp-loss);game.speed*=.47;game.velocity*=.63;game.swing_v+=.92;game.slip=clampf(game.slip+.29,-.83,.83);game.shake=.35;game.hit_lock=1.2;game.audio.play_cue("bonk");game.tell(words+"　·　钟身 −%d"%roundi(loss),3.,3);game.save()
-func tick(dt:float)->void:
+func tick_herd(dt:float)->void:
 	var x:float=game.pos.x;var t:float=game.elapsed
 	if absf(x-HERD)<91.:
-		if herd_age<0. and x>HERD-44.:herd_age=0.;game.tell("牧人举起杖。羊群正要横过下坡路。",3.8);game.one_shot(1,1.33,-13.)
+		if herd_age<0. and x>HERD-44.:
+			herd_age=0.
+			game.tell("牧人：借个道！唉，叫它们过的时候没一个肯过，偏挑车来的时候。",5.0)
+			if not game.return_trip:game.one_shot(1,1.33,-13.)
 		if herd_age>=0.:herd_age+=dt*(1.85 if herd_called else 1.)
 		for i in goats.size():
 			update_goat(i,maxf(0.,herd_age),t)
 			var gp:=goats[i].position
 			if not herd_passed and absf(game.speed)>3.0 and Vector2(gp.x,gp.z).distance_to(game.pos)<2.45:
-				herd_passed=true;damage(4.5,"牲口猛地回头，你急刹避让")
+				herd_passed=true
+				if game.return_trip:
+					game.speed*=.45;game.velocity*=.45;game.audio.play_cue("bonk")
+				else:damage(4.5,"牲口猛地回头，你急刹避让")
 		if herd_age>8.:herd_passed=true
+
+func tick_ford(dt:float)->void:
+	var x:float=game.pos.x
 	if absf(x-FORD)<39.:
 		var lateral:float=game.pos.y-land.center(x);var stream_x:=FORD+lateral*.51+sin(lateral*.33)*1.4
-		if not ford_crossed and absf(x-stream_x)<2.95:
+		if not ford_crossed and absf(x-stream_x)<2.95 and (not game.return_trip or absf(game.speed)>.55):
 			ford_crossed=true;at_spray=land.surface(game.pos);spray_age=0.;game.audio.play_cue("land")
-			if absf(game.speed)>5.6 and lateral>-2.7:damage(6.,"车轮拍进浅溪，钟杠撞上栏杆")
-			else:game.tell("轮子咬住露出水面的石板，铜钟平稳过了浅滩。",3.)
-		elif not ford_crossed and x>FORD-38. and not (game.visited&4):
+			if not game.return_trip and absf(game.speed)>5.6 and lateral>-2.7:damage(6.,"车轮拍进浅溪，钟杠撞上栏杆")
+			elif not game.return_trip:game.tell("轮子咬住露出水面的石板，铜钟平稳过了浅滩。",3.)
+		elif not game.return_trip and not ford_crossed and x>FORD-38. and not (game.visited&4):
 			game.visited|=4;game.tell("水从车辙上淌过去。靠左的石板高一些，也可以减速涉水。",4.)
+		if game.return_trip and absf(x-stream_x)>8.:ford_crossed=false
+	elif game.return_trip:ford_crossed=false
 	if spray_age<1.:
 		spray_age+=dt
 		for i in splashes.size():
 			var u:=spray_age;var az:=i*TAU/splashes.size()
 			splashes[i].visible=u<.92;splashes[i].position=at_spray+Vector3(cos(az)*(1.+u*3.2),.38+sin(u*PI)*(1.+(i%3)*.31),sin(az)*(1.+u*2.1));splashes[i].scale=Vector3.ONE*maxf(.01,(1.-u)*.22)
+
+func tick(dt:float)->void:
+	var x:float=game.pos.x;var t:float=game.elapsed
+	tick_herd(dt)
+	tick_ford(dt)
 	for i in ROCKS.size():
 		var rx:float=ROCKS[i]
 		if absf(x-rx)>85. or absf(game.pos.y-land.center(rx))>55.:continue
@@ -131,15 +141,7 @@ func tick(dt:float)->void:
 			rock_hit[i]=true;damage(13.,"迎面滚石砸上货架")
 	update_birds(t,x)
 func update_birds(t:float,x:float)->void:
-	var base_x:=landmark(x)
-	if base_x<0.:
-		for bird in birds:bird.hide()
-		return
-	for i in birds.size():
-		var wave:=t*.66+i*.61;var s:float=base_x+cos(wave*.31)*16.+(i%5-2)*2.5
-		var p:Vector2=land.road(s,false,9.+sin(wave*.44)*11.+i*.59)
-		var b:=birds[i];b.show();b.position=land.surface(p)+Vector3.UP*(6.6+sin(wave*.5)*1.8+i*.29);b.rotation.y=-wave*.39
-		b.get_child(0).rotation.x=.42*sin(t*5.1+i);b.get_child(1).rotation.x=-.42*sin(t*5.1+i)
+	birds.flock(land,landmark(x),t,game.get_viewport().get_camera_3d())
 func landmark(x:float)->float:
 	for center:float in [212.,467.,926.,1196.,1496.]:
 		if absf(x-center)<95.:return center

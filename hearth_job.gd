@@ -81,10 +81,10 @@ func build_berth(c)->void:
 	c.barrel(quayside,Vector3(-.41,.21,2.93),.91);c.barrel(quayside,Vector3(.50,.21,2.76),.82)
 	for j in 3:art.crate(quayside,Vector3(-1.6+j*.92,.21,3.45),.91)
 func begin_load()->void:
-	super();tell("伊娅：「把铁把顺过门，再往踏板上走。炉心还有火。」",3)
+	super();tell("伊娅：「铁把顺着门走。慢点儿，这是我吃饭的家伙，里头的火比我岁数还大。」",5.5)
 func do_use()->void:
 	if stage=="drive" and pos.distance_to(Terrain.MILL_PORT)>=6.8 and pos.distance_to(COAL)>=5.8:
-		tell("伊娅：「海边的炭棚还有一筐炭，蓝棚下就是新家。」",2.5);return
+		tell("伊娅：「海边炭棚给我留了一筐炭。路过帮我添一把啊，省得到蓝棚从头生火。」",5.5);return
 	if stage=="drive" and pos.distance_to(COAL)<5.8 and absf(speed)>=2.:
 		tell("炭棚就在车旁，先刹住车再添炭。");return
 	if stage=="drive" and pos.distance_to(COAL)<5.8 and absf(speed)<2:
@@ -131,9 +131,12 @@ func draw_camera(dt:float)->void:
 func bill()->void:
 	enter("signed");statement.show()
 	statement.text="蓝棚灶台 · 搬迁签收\n\n%s　炉身 %d%%\n搬迁运费 60　热炉赏金 %d　软垫 %d　破损扣费 %d\n本次入账 %d 枚\n\nE 返港，在经营簿派货"%["热炉到站 · 第一篮已备好" if signed_level==2 else "冷炉到站 · 再完成一单即可出炉",floori(health),18 if signed_level==2 else 0,pad_tip,damage_fee(),gross]
+	var report:=[["搬迁运费","60 枚"],["热炉赏金","%d 枚"%(18 if signed_level==2 else 0)],["对准软垫","%d 枚"%pad_tip],["破损扣费","−%d 枚"%damage_fee()]]
+	var detail:="炉火 %d　·　炉身 %d%%"%[floori(charge),floori(health)]
+	preload("res://route_receipt.gd").present(statement,"蓝棚灶台","西湾风坊　→　潮汐船坞","热炉到站 · 第一篮已备好" if signed_level==2 else "冷炉到站 · 再送一单就能出炉",report,gross,detail,"E　返港，在经营簿派货")
 func _unhandled_key_input(e:InputEvent)->void:
 	if e is InputEventKey and e.pressed and e.keycode in [KEY_TAB,KEY_B,KEY_M]:return
-	if e is InputEventKey and e.pressed and e.keycode==KEY_Q and stage=="offer":tell("伊娅：「炉子还能烧，我想让码头也吃上热面包。」");return
+	if e is InputEventKey and e.pressed and e.keycode==KEY_Q and stage=="offer":tell("伊娅：「我试过去码头卖冷面包。窑工说好吃，就是嚼得太慢，船都开了。」",5.4);return
 	super(e)
 func update_ui()->void:
 	super()
@@ -157,14 +160,14 @@ func update_ui()->void:
 		action.reset_size();action.position.x=(1280-action.size.x)*.5;action.show();seal.hide()
 		guide.text="E 帮伊娅搬炉子　 Q 问问炉火　 Esc 返港"
 	if stage=="crane":objective.text="蓝棚下就是新灶台。等炉底对准软垫，再松钩。"
-	if stage=="signed":guide.text="E　回港查看经营簿"
+	if stage=="signed":title.hide();guide.text="E　回港查看经营簿"
 	if stage=="strap":action.text="系紧炉身";action.show()
 	if stage=="awaken":objective.text="伊娅揭开新家的炉门"
 	if stage=="drive" and notify_text.contains("风"): 
 		if notify_text.contains("采风") or notify_text.contains("风囊"):notify_time=0
 	if stage=="drive" and pos.x>84 and pos.distance_to(Terrain.MILL_PORT)<6.8:action.text="E 系索卸炉" if absf(speed)<1.9 else "S 刹车 · 在灶台旁停稳"
 	if stage=="drive":
-		if pos.distance_to(COAL)<5.8:objective.text="炭棚 · 停稳后按 E 添炭" if not used_coal else "炭筐已空 · 沿山坡驶向船坞"
+		if pos.distance_to(COAL)<5.8:objective.show();objective.text="炭棚 · 停稳后按 E 添炭" if not used_coal else "炭筐已空 · 沿山坡驶向船坞"
 		elif pos.x>35 and pos.x<85:objective.text="石巷背风　/　沿海近路可下谷添炭"
 		if notify_time<=0 and pos.distance_to(Terrain.MILL_PORT)>6.8:action.hide()
 	if bag_tag.visible:

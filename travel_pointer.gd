@@ -32,14 +32,20 @@ func locate(cam:Camera3D,point:Vector3,title:String,meters:float)->void:
 		screen=center+direction*minf((center.x-46.)/maxf(.001,absf(direction.x)),(center.y-90.)/maxf(.001,absf(direction.y)))
 	position=screen
 	angle=direction.angle()
-	caption.text="%s　%d 米"%[title,roundi(meters)]
-	caption.reset_size()
+	var words:="%s　%d 米"%[title,roundi(meters)]
+	if words!=caption.text:
+		caption.text=words
+		caption.reset_size()
 	caption.position=Vector2(clampf(-caption.size.x*.5,12.-screen.x,area.x-screen.x-caption.size.x-12.),17.)
 	queue_redraw()
 	show()
 
 func _draw()->void:
-	draw_circle(Vector2.ZERO,15.,Color("#203737e8"),true,-1,true)
+	var plaque:=Rect2(caption.position-Vector2(8,-1),caption.size+Vector2(16,-1))
+	draw_rect(plaque,Color("#25483ff0"))
+	draw_rect(Rect2(plaque.position,Vector2(2,plaque.size.y)),Color("#c8a96c"))
+	draw_circle(Vector2.ZERO,15.,Color("#203737f2"),true,-1,true)
+	draw_arc(Vector2.ZERO,14.,0.,TAU,28,Color("#c8af7d"),1.2,true)
 	var shape:=PackedVector2Array()
 	if edge:
 		for v:Vector2 in [Vector2(10,0),Vector2(-6,-7),Vector2(-3,0),Vector2(-6,7)]:shape.append(v.rotated(angle))

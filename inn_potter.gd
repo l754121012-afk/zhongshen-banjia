@@ -10,6 +10,12 @@ var table:Node3D
 var morsel:Node3D
 var loaf:MeshInstance3D
 var serve_age:=-1.
+var working_left:=preload("res://inn_serving_hand.gd").new()
+var working_right:=preload("res://inn_serving_hand.gd").new()
+var broth:ShaderMaterial
+var setting_from:=Vector3.ZERO
+var food_sound:AudioStreamPlayer3D
+var crumb_finish:ShaderMaterial
 var serve_origin:=Vector3.ZERO
 var depart_angle:=0.
 var plated:=false
@@ -36,13 +42,18 @@ func build(map)->void:
 	portrait.fit(worker,expression)
 	worker.scale=Vector3.ONE*1.12
 	worker.rotation.y=PI
-	bowl=make_bowl(worker.get_node("ArmL"))
+	bowl=make_bowl(self)
 	bowl.position=Vector3(-.07,-.53,.235)
+	working_left.fit(worker,-1.)
+	working_right.fit(worker,1.)
+	worker.get_node("ArmL").hide()
+	worker.get_node("ArmR").hide()
 	# The dry wick and the arched ceramic openings carry into daylight.
 	table=art.group(self,Vector3(.62,0,-.47))
 	var board:=art.box(table,Vector3.UP*.78,Vector3(2.12,.12,.84),"#936c4e")
 	var table_finish:=ShaderMaterial.new()
 	table_finish.shader=preload("res://inn_serving_table.gdshader")
+	table_finish.set_shader_parameter("oak_scan",preload("res://art/westwind_timber.jpg"))
 	board.material_override=table_finish
 	for x in [-.86,.86]:
 		for z in [-.27,.27]:
@@ -57,7 +68,12 @@ func build(map)->void:
 	lamp.scale=Vector3.ONE*.36
 	lamp.position=Vector3(.90,.865,.23)
 	morsel=preload("res://inn_bread_piece.gd").new().make(self)
+	crumb_finish=(morsel.get_child(0) as MeshInstance3D).material_override as ShaderMaterial
 	morsel.hide()
+	food_sound=AudioStreamPlayer3D.new()
+	food_sound.unit_size=3.
+	food_sound.max_distance=14.
+	add_child(food_sound)
 	pose(0.,DOOR+Vector2(0,-32))
 	arrange_delivered_basket.call_deferred()
 
@@ -89,11 +105,12 @@ func break_loaf()->void:
 
 func set_place()->void:
 	plated=true;serve_age=-1.
+	crumb_finish.set_shader_parameter("dipped",1.)
 	break_loaf()
 	if bowl.get_parent()!=table:bowl.reparent(table,false)
 	bowl.position=Vector3(.24,.87,-.12);bowl.rotation=Vector3.ZERO
 	if morsel.get_parent()!=bowl:morsel.reparent(bowl,false)
-	morsel.position=Vector3(.015,.20,.015);morsel.rotation=Vector3(.06,-.3,-.18);morsel.show()
+	morsel.position=Vector3(.020,.188,-.006);morsel.rotation=Vector3(-.28,-.30,.16);morsel.show()
 
 func plate_breakfast(dt:float)->void:
 	serve_age+=dt
@@ -111,39 +128,68 @@ func plate_breakfast(dt:float)->void:
 	worker.get_node("LegL").rotation.x=.33*steps
 	worker.get_node("LegR").rotation.x=-.33*steps
 	var reach:=smoothstep(1.28,1.89,t)*(1.-smoothstep(2.6,3.15,t))
-	var right:Node3D=worker.get_node("ArmR")
 	var inspect_piece:=smoothstep(1.84,2.12,t)*(1.-smoothstep(2.65,3.04,t))
 	var joy:=smoothstep(1.96,2.35,t)*(1.-smoothstep(3.55,4.25,t))
 	var nod:=smoothstep(2.29,2.56,t)*(1.-smoothstep(2.57,2.97,t))
 	var gaze:=Vector2(.28*reach-.51*joy,.22*reach-.24*inspect_piece+.27*nod-.08*joy)
 	expression.perform(dt,clock,gaze,.37+.59*joy,false)
 	portrait.animate(expression,joy)
-	right.rotation=Vector3(-.15-1.44*reach,-.37*smoothstep(2.35,2.85,t)*reach,.14+.72*reach)
-	var lift:=smoothstep(1.88,2.23,t)*(1.-smoothstep(2.66,3.01,t))
-	right.rotation.x-=.26*lift
-	right.rotation.y+=.17*lift
-	var left:Node3D=worker.get_node("ArmL")
-	var present:=smoothstep(4.9,5.68,t)*(1.-smoothstep(6.12,6.55,t))
-	left.rotation=Vector3(-1.00-.49*present,0.,-.08)
-	bowl.rotation.x=-left.rotation.x
-	if t>=1.88:
+	# The rim sits below the left thumb, leaving the portion visible from the cab.
+	var nest:=Vector3(-.21,1.01,.47)
+	var offer:=smoothstep(2.92,3.48,t)*(1.-smoothstep(4.90,5.52,t))
+	nest+=Vector3(-.065,.105,.065)*offer
+	if t<=5.05:setting_from=worker.to_global(nest)
+	var settling:=smoothstep(5.05,5.94,t)
+	var tray:=table.to_global(Vector3(.24,.87,-.12))
+	bowl.global_position=worker.to_global(nest) if t<=5.05 else setting_from.lerp(tray,settling)
+	bowl.global_basis=Basis.IDENTITY
+	bowl.scale=Vector3.ONE*1.05
+	var lift_bread:=smoothstep(1.89,2.32,t)
+	var dip:=smoothstep(2.44,3.03,t)
+	var heel:=morsel.get_child(0) as MeshInstance3D
+	var attached:=loaf.global_transform*heel.transform.affine_inverse()
+	var bread_start:=attached.origin
+	var display:=worker.to_global(Vector3(.30,1.36,.53))
+	var onto:=bowl.to_global(Vector3(.020,.188,-.006))
+	crumb_finish.set_shader_parameter("dipped",smoothstep(.80,1.,dip))
+	var crumb:=bread_start.lerp(display,lift_bread).lerp(onto,dip)
+	crumb.y+=.068*sin(PI*dip)
+	if t>=1.89:
 		if not morsel.visible:break_loaf()
 		morsel.show()
-		var from:=loaf.to_global(Vector3(0,.15,.10))
-		var fingers:=right.to_global(Vector3(0,-.47,.04))
-		var onto:=bowl.to_global(Vector3(.015,.20,.015))
-		var transfer:=smoothstep(2.54,3.01,t)
-		morsel.global_position=from.lerp(fingers,smoothstep(1.88,2.11,t)).lerp(onto,transfer)+Vector3.UP*(sin(PI*transfer)*.19)
-		morsel.rotation=Vector3(-.14*transfer,.36+.55*transfer,-.21*transfer)
-	if t>=5.62:
-		var tray:=table.to_global(Vector3(.24,.87,-.12))
-		bowl.global_position=bowl.global_position.lerp(tray,smoothstep(5.62,6.12,t))
-		morsel.global_position=bowl.to_global(Vector3(.015,.20,.015))
+		morsel.global_position=crumb
+		var shown:=Basis.from_euler(Vector3(-.12,depart_angle+.7,-.22))
+		var meal_basis:=bowl.global_basis*Basis.from_euler(Vector3(-.28,-.30,.16))
+		var rotation_basis:=attached.basis.orthonormalized().slerp(shown,lift_bread).slerp(meal_basis.orthonormalized(),dip)
+		var piece_scale:=attached.basis.get_scale().lerp(Vector3.ONE,lift_bread).lerp(meal_basis.get_scale(),dip)
+		morsel.global_basis=rotation_basis.scaled_local(piece_scale)
+	# Touch before the loaf tears, carry the same contact through the dip, then
+	# change from a pinch to a brace on the opposite side of the bowl.
+	var approach:=smoothstep(.72,1.78,t)
+	var release:=smoothstep(3.02,3.51,t)
+	var left_support:=worker.to_local(bowl.global_position)+Vector3(-.14,.04,-.025)
+	var right_support:=worker.to_local(bowl.global_position)+Vector3(.20,.07,-.05)
+	var pinch:=worker.to_local(crumb)+Vector3(.085,.020,-.034)
+	var hand:=Vector3(.40,.82,.24).lerp(pinch,approach).lerp(right_support,release)
+	var clear:=smoothstep(5.88,6.14,t)
+	working_right.reach(hand.lerp(Vector3(.40,.72,.13),clear),(.32+.68*smoothstep(1.62,1.88,t))*(1.-release)+.55*release,-.49+.66*release,-.12)
+	working_left.reach(left_support.lerp(Vector3(-.40,.72,.13),clear),.63-.50*clear,.44,-.12)
+	broth.set_shader_parameter("contact",smoothstep(2.85,3.04,t)*(1.-smoothstep(3.18,4.15,t)))
+	broth.set_shader_parameter("seconds",maxf(0.,t-2.85))
+	if t>=1.89 and t-dt<1.89:play_contact(preload("res://audio/inn_bread_tear.wav"),crumb,-11.)
+	if t>=3.03 and t-dt<3.03:play_contact(preload("res://audio/inn_broth_dip.wav"),onto,-13.)
+	if t>=5.94 and t-dt<5.94:play_contact(preload("res://audio/inn_bowl_set.wav"),tray,-11.)
 	if t>=6.14:
 		set_place()
 		returning_from_table=true
 		table_exit=Vector2(worker.global_position.x,worker.global_position.z)
 		greeting=4.78
+
+func play_contact(clip:AudioStream,point:Vector3,gain:float)->void:
+	food_sound.global_position=point
+	food_sound.stream=clip
+	food_sound.volume_db=gain
+	food_sound.play()
 
 func make_bowl(hand:Node3D)->Node3D:
 	var dish:=art.group(hand)
@@ -164,6 +210,23 @@ func make_bowl(hand:Node3D)->Node3D:
 	var glaze:=ShaderMaterial.new()
 	glaze.shader=preload("res://inn_celadon.gdshader")
 	clay.material_override=glaze;dish.add_child(clay)
+	var soup:=art.cyl(dish,Vector3(0,.168,0),.218,.221,.012,"#b95522",40)
+	broth=ShaderMaterial.new()
+	broth.shader=preload("res://inn_broth.gdshader")
+	soup.material_override=broth
+	for i in 3:
+		var herb:=art.ball(dish,Vector3(-.107+i*.019,.178,.039+i*.013),Vector3(.066,.008,.034),"#647549")
+		herb.rotation.y=.65+i*.92
+	var steam:=MeshInstance3D.new()
+	var veil:=QuadMesh.new()
+	veil.size=Vector2(.48,.40)
+	steam.mesh=veil
+	var vapor:=ShaderMaterial.new()
+	vapor.shader=preload("res://inn_breakfast_steam.gdshader")
+	steam.material_override=vapor
+	steam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dish.add_child(steam)
+	steam.position=Vector3(0,.391,0)
 	return dish
 
 func pose(dt:float,driver:Vector2)->void:
@@ -194,10 +257,18 @@ func pose(dt:float,driver:Vector2)->void:
 	var stride:=sin(walk*PI*3.)*sin(walk*PI)
 	worker.get_node("LegL").rotation.x=.35*stride
 	worker.get_node("LegR").rotation.x=-.35*stride
-	worker.get_node("ArmR").rotation=Vector3(-.16-.33*wave,0.,.14+wave*(2.22+.36*sin(greeting*8.)))
-	var arm:Node3D=worker.get_node("ArmL")
-	arm.rotation.x=(-.26 if plated else -1.07)-.13*sin(clock*1.23)-(.08 if plated else .50)*wave
-	if not plated:bowl.rotation.x=-arm.rotation.x+.09
+	var resting_right:=Vector3(.40,.72,.13)
+	var wrist:=resting_right.lerp(Vector3(.52+.11*sin(greeting*8.),1.54+.04*cos(greeting*8.),.15),wave)
+	working_right.reach(wrist,.12+.22*(1.-wave),.83*wave,-.27-1.40*wave)
+	var breath:=.012*sin(clock*1.8)
+	if not plated:
+		var nest:=Vector3(-.21,1.01+breath,.47)
+		bowl.global_position=worker.to_global(nest)
+		bowl.global_basis=Basis.IDENTITY
+		bowl.scale=Vector3.ONE*1.05
+		working_left.reach(nest+Vector3(-.14,.04,-.025),.63,.44,-.12)
+	else:
+		working_left.reach(Vector3(-.40,.72+breath,.13),.13,.44,-.12)
 
 # Pick one side for the whole gesture. A van parked diagonally can otherwise
 # put its bed between the camera and the bowl halfway through the handoff.
@@ -209,7 +280,7 @@ func clear_table_view(van:Node3D)->float:
 		var blocked:=0
 		for subject in [serve_origin,table.global_position+Vector3(-.14,0,.52),table.global_position+Vector3(.43,0,.49)]:
 			var focus:Vector3=subject+Vector3.UP*1.27
-			var from:=focus+Vector3(.51,.74,-2.30).rotated(Vector3.UP,side)
+			var from:=focus+Vector3(.40,1.04,-1.66).rotated(Vector3.UP,side)
 			var across:=(from-focus).cross(Vector3.UP).normalized()
 			for edge:float in [-.24,0.,.24]:
 				var start:=from+across*edge
@@ -234,8 +305,13 @@ func frame_service(cam:Camera3D,dt:float,speed:float)->void:
 		focus=focus.lerp(morsel.global_position+Vector3.UP*.15,.40)
 	var shown:=smoothstep(5.25,6.20,service_view)
 	focus=focus.lerp(table.to_global(Vector3(.24,1.04,-.08)),shown*.81)
-	var pickup_angle:=Vector3(.63,.85,-2.61).lerp(Vector3(.56,.63,-2.25),smoothstep(.65,1.72,service_view))
-	var offset:=pickup_angle.lerp(Vector3(.34,.87,-1.84),smoothstep(2.8,5.40,service_view))
+	# Look down along the basket first, then rise with the potter's gaze when
+	# both hands present the glazed bowl. All points remain in the playable yard.
+	var detail:=smoothstep(.66,1.52,service_view)*(1.-smoothstep(2.83,3.52,service_view))
+	var hands:=bowl.global_position.lerp(working_right.palm.global_position,.53)
+	focus=focus.lerp(hands+Vector3.UP*.13,detail*.84)
+	var pickup_angle:=Vector3(.63,.85,-2.61).lerp(Vector3(.40,1.04,-1.66),detail)
+	var offset:=pickup_angle.lerp(Vector3(.43,.83,-1.99),smoothstep(2.8,5.40,service_view))
 	offset=offset.rotated(Vector3.UP,service_side)
 	var angle:=Transform3D(Basis.looking_at(-offset,Vector3.UP),focus+offset)
 	cam.global_transform=cam.global_transform.interpolate_with(angle,view_weight)

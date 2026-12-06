@@ -33,7 +33,7 @@ func eligible(cam:Camera3D)->bool:
 	if not is_instance_valid(cam) or get_tree().paused:return false
 	var job=cam.get_parent()
 	if not job.can_process() or job.has_node("ArrivalFilm") or job.get("pause_panel")==true:return false
-	for key in ["board","office","waybill","harbour_charter","manifest","statement"]:
+	for key in ["board","office","waybill","harbour_charter","statement"]:
 		var panel=job.get(key)
 		if is_instance_valid(panel) and panel.is_visible_in_tree():return false
 	var chart=job.get("chart")
@@ -45,12 +45,13 @@ func eligible(cam:Camera3D)->bool:
 	var fare=job.get("fare_scene")
 	if is_instance_valid(fare) and fare.active():return false
 	if stage=="sail" and job.has_method("watching_steps"):
-		if job.watching_steps() or job.watching_kiln() or job.lamp_landing_age>=0. or job.lamp_offer or not job.intro_finished():return false
+		if (job.bread_landing.age>=0. and absf(job.speed)<1.8) or job.watching_steps() or job.watching_kiln() or job.lamp_landing_age>=0. or job.lamp_offer or not job.intro_finished():return false
 		if is_instance_valid(job.wishes) and job.wishes.reading:return false
-	return stage in ["drive","pickup","porter_load","porter_drop","yard","altar","depot","sea","upper","hill","lock","sail","visit"]
+	return stage in ["mill_lane","drive","pickup","porter_load","porter_drop","yard","altar","depot","sea","upper","hill","lock","sail","visit"]
 
 func pivot(cam:Camera3D)->Vector3:
 	var job=cam.get_parent()
+	if job.get("layby") and job.layby.outside:return job.worker.global_position+Vector3.UP
 	if job.has_method("cell_world"):
 		match job.stage:
 			"depot":return job.courier.global_position+Vector3.UP
@@ -109,18 +110,18 @@ func start_orbit()->void:
 		orbit.attributes=source.attributes;orbit.keep_aspect=source.keep_aspect
 		orbit.make_current()
 
-func release_mouse()->void:
+func release_mouse(keep_view:=true)->void:
 	if not dragging:return
 	dragging=false
-	if is_instance_valid(orbit) and is_instance_valid(source):
+	if keep_view and is_instance_valid(orbit) and is_instance_valid(source) and source.is_inside_tree():
 		previous_anchor=pivot(source)
-	else:
+	elif keep_view:
 		source=null
 	Input.mouse_mode=previous_mouse
 	if is_inside_tree() and previous_mouse==Input.MOUSE_MODE_VISIBLE:get_viewport().warp_mouse(previous_position)
 
 func finish()->void:
-	release_mouse()
+	release_mouse(false)
 	if is_instance_valid(orbit):
 		if is_inside_tree() and orbit.current and is_instance_valid(source) and source.is_inside_tree():source.make_current()
 		orbit.queue_free()
@@ -146,7 +147,11 @@ func _process(dt:float)->void:
 	if is_instance_valid(terrain) and terrain.has_method("ground"):
 		eye.y=maxf(eye.y,terrain.ground(Vector2(eye.x,eye.z))+.55)
 	var target:=Transform3D(Basis.looking_at(focus-eye,Vector3.UP)*aim_offset,eye)
-	orbit.global_transform=source.global_transform.interpolate_with(target,smoothstep(0.,1.,blend))
+	var rendered:=source.global_transform.interpolate_with(target,smoothstep(0.,1.,blend))
+	var job:=source.get_parent()
+	if job.get("ferry_story")==true and is_instance_valid(terrain):
+		rendered.origin=job.crossing.clear_eye(terrain,anchor,rendered.origin)
+	orbit.global_transform=rendered
 
 func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:finish()

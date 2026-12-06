@@ -12,7 +12,7 @@ func build(land:Node3D)->void:
 	var foliage_materials:Dictionary={}
 	var entries:=[
 		[TREE_TALL,19.,0.,1.79,1.55], [TREE_WIDE,27.,0.,2.06,-.42],
-		[TREE_WIDE,18.,-11.5,2.08,1.03], [TREE_TALL,9.5,14.,1.88,-.63],
+		[TREE_WIDE,18.,-13.3,1.82,1.03], [TREE_TALL,9.5,14.,1.88,-.63],
 		[TREE_WIDE,-4.8,16.5,1.74,1.4], [TREE_TALL,9.3,17.3,1.14,-.6],
 		[TREE_WIDE,16.2,15.0,1.26,2.8], [TREE_TALL,-11.0,11.8,1.24,2.2],
 		[SHRUB,-2.7,13.2,.76,.9], [BERRIES,-1.5,13.4,.55,-.3],
@@ -28,11 +28,13 @@ func build(land:Node3D)->void:
 		entries.append([TREE_WIDE if x<14. else TREE_TALL,x,z,1.10+.19*sin(x),x*.73])
 	for item:Array in entries:
 		var scene:PackedScene=item[0]
-		var plant:=scene.instantiate() as Node3D
+		var olive:bool=scene==TREE_TALL or scene==TREE_WIDE
+		var plant:Node3D=preload("res://lodge_olive.gd").make(roundi(float(item[1])*29.+float(item[2])*71.),float(item[3])>1.7) if olive else scene.instantiate() as Node3D
 		verge.add_child(plant)
 		plant.position=land.surface(Vector2(item[1],item[2]))
 		plant.scale=Vector3.ONE*float(item[3])
 		plant.rotation.y=item[4]
+		if olive:continue
 		for part:MeshInstance3D in plant.find_children("*","MeshInstance3D",true,false):
 			for surface in part.mesh.get_surface_count():
 				var source:=part.mesh.surface_get_material(surface)
@@ -50,9 +52,6 @@ func build(land:Node3D)->void:
 					part.set_surface_override_material(surface,foliage_materials[tint])
 					var height:=3.07 if scene==TREE_TALL else (2.44 if scene==TREE_WIDE else 1.22)
 					part.set_instance_shader_parameter("plant_height",height*float(item[3]))
-					if float(item[3])>1.7:
-						part.set_instance_shader_parameter("open_crown",1.)
-						add_leaf_sprays(part,surface,tint,roundi(float(item[1])*29.))
 				else:
 					part.set_surface_override_material(surface,land.art.material(tint))
 	draw_shoulders(land,verge)
@@ -100,66 +99,3 @@ func draw_tuft(mesh:SurfaceTool,foot:Vector3,rng:RandomNumberGenerator)->void:
 		mesh.set_color(base.lightened(.19))
 		for p:Vector3 in [bend-width*.68,bend+width*.68,tip]:mesh.add_vertex(p)
 
-# The imported model is Z-up and its mesh has a scale of 100. Build in
-# the plant parent's upright metre space so leaf fans do not stand on edge.
-func add_leaf_sprays(part:MeshInstance3D,surface:int,tint:String,variation:int)->void:
-	var verts:PackedVector3Array=part.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
-	var cells:Dictionary={}
-	for vertex in verts:
-		var p:=part.transform*vertex
-		var cell:=Vector3i((p/Vector3(.42,.33,.42)).floor())
-		var data:Vector4=cells.get(cell,Vector4.ZERO)
-		cells[cell]=data+Vector4(p.x,p.y,p.z,1.)
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=variation
-	var leaves:=SurfaceTool.new()
-	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for cell:Vector3i in cells:
-		var sample:Vector4=cells[cell]
-		var center:=Vector3(sample.x,sample.y,sample.z)/sample.w
-		var shade:=Color(tint).lerp(Color("#98a269"),rng.randf_range(.12,.38))
-		if rng.randf()<.22:continue
-		var size:=rng.randf_range(.16,.32)
-		crown_lobe(leaves,center,Vector3(size*1.13,size*.77,size),shade,rng)
-		for sprig in 11:
-			var az:=rng.randf()*TAU
-			var radial:=Vector3(cos(az),rng.randf_range(-.33,.37),sin(az))
-			var tip:=center+radial*size*.97
-			draw_shoot(leaves,tip,radial,shade,rng)
-	var ink:=ShaderMaterial.new()
-	ink.shader=preload("res://art/lodge_verge/lodge_sprays.gdshader")
-	leaves.set_material(ink)
-	var sprays:=MeshInstance3D.new()
-	sprays.mesh=leaves.commit()
-	part.get_parent().add_child(sprays)
-
-func crown_lobe(mesh:SurfaceTool,center:Vector3,radii:Vector3,ink:Color,rng:RandomNumberGenerator)->void:
-	var rings:Array[PackedVector3Array]=[]
-	var phase:=rng.randf()*TAU
-	for row in 5:
-		var ring:=PackedVector3Array()
-		var lat:=PI*row/4.
-		for j in 8:
-			var angle:=phase+TAU*j/8.+.21*(row%2)
-			var radial:=rng.randf_range(.90,1.12)
-			ring.append(Vector3(sin(lat)*cos(angle)*radial,cos(lat),sin(lat)*sin(angle)*radial))
-		rings.append(ring)
-	for row in 4:
-		for j in 8:
-			var k:=(j+1)%8
-			for direction:Vector3 in [rings[row][j],rings[row+1][j],rings[row+1][k],rings[row][j],rings[row+1][k],rings[row][k]]:
-				mesh.set_color(ink.darkened(.13*(1.-direction.y)))
-				mesh.set_normal((direction/radii).normalized())
-				mesh.add_vertex(center+direction*radii)
-func draw_shoot(leaves:SurfaceTool,tip:Vector3,radial:Vector3,shade:Color,rng:RandomNumberGenerator)->void:
-	var tangent:=radial.cross(Vector3.UP).normalized()
-	for side:float in [-1.,1.]:
-		var dir:=(radial+side*tangent*.72).normalized()
-		var width:=dir.cross(Vector3.UP)*rng.randf_range(.022,.042)
-		var end:=tip+dir*rng.randf_range(.10,.18)+Vector3.DOWN*.023
-		var mid:=tip.lerp(end,.46)+Vector3.UP*.012
-		var ring:=[tip,mid-dir*.019+width*.82,mid+dir*.026+width,end,mid+dir*.026-width,mid-dir*.019-width*.82]
-		for i in 6:
-			leaves.set_color(shade.lightened(.04 if i>2 else .095))
-			leaves.set_normal((Vector3.UP+radial*.48).normalized())
-			for p:Vector3 in [mid+Vector3.UP*.007,ring[i],ring[(i+1)%6]]:leaves.add_vertex(p)
