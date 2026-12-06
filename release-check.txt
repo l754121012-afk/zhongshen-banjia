@@ -1,0 +1,48 @@
+Godot 4.7.2-stable (official) / release=false
+PASS title opens dispatch via input
+PASS dispatch opens yard via input
+PASS walk to couch handle
+PASS grip couch
+PASS crosswise couch stopped by doorway
+PASS rotate couch through actual key
+PASS carry rotated couch along door and ramp
+PASS couch loaded from ramp
+PASS walk to windsack
+PASS grip sack
+PASS wind opens actual shutter and consumes 16 air
+PASS opened shortcut is traversable
+PASS second cargo advances to loading plan
+PASS swap changes physical cargo position
+PASS road inherits yard condition
+PASS steering avoids barrel
+PASS pause freezes delivery
+PASS wind boost in bridge window
+PASS road reaches physical harbor
+PASS crane moves to pad 0
+PASS crane moves to pad 1
+PASS both cargoes signed
+PASS delivery receipt opens
+PASS mountain pays actual wind, avoids axle claim
+PASS receipt balances
+PASS road reaches physical harbor
+PASS crane moves to pad 0
+PASS crane moves to pad 1
+PASS both cargoes signed
+PASS delivery receipt opens
+PASS ferry charge and intact suspension
+PASS road reaches physical harbor
+PASS crane moves to pad 0
+PASS crane moves to pad 1
+PASS both cargoes signed
+PASS delivery receipt opens
+PASS unassisted hard landing has real cost
+PASS second commission uses real wine trolley
+PASS new depot spawn reaches trolley
+PASS trolley can reach sealing bench
+PASS seal both urns at bench
+PASS wine trolley fits long-axis route
+PASS wine trolley stowed
+PASS walk to second-order sack
+PASS pick up second-order sack
+PASS position for throw
+FAIL charged throw lands on truck
