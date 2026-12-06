@@ -26,7 +26,7 @@ void fragment(){
 	// Fine lathe marks disappear in the driving camera before they alias.
 	float finish=sin(y*432.)*(1.-smoothstep(.001,.006,fwidth(y)));
 	float chased=rim*belt;
-	ALBEDO=mix(base,polish.rgb,shine);
+	ALBEDO=mix(base*vec3(.88,.93,.89),polish.rgb*vec3(1.12,1.05,.96),shine);
 	METALLIC=mix(.46,.73,shine);
 	ROUGHNESS=clamp(.51+.085*pits+.025*finish-.20*shine,.24,.74);
 	EMISSION=vec3(.60,.32,.12)*answer_strength*chased*.85;

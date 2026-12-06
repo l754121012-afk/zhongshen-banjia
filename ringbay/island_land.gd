@@ -62,7 +62,7 @@ func build_roadside_groups()->void:
 			var span:float=float(entry[2])*(6.6-i*.94)
 			if distance_to_road(p)<4.6+span*.5:continue
 			var block:=site(p,span*.49);block.rotation.y=-float(entry[1])
-			block.position.y=minf(block.position.y,minf(height(p-axis*span*.33),height(p+axis*span*.33)))  - .35
+			block.position.y=minf(block.position.y,minf(height(p-axis*span*.33),height(p+axis*span*.33))) - .82
 			var tilt:=art.group(block);tilt.rotation.z=.23;tilt.rotation.x=-.18
 			craft.outcrop(tilt,Vector3.UP*(.43+i*.12),Vector3(span,2.4+i*.28,span*.58),718+i)
 			darken_rock(tilt);craft.batch(block)
@@ -74,6 +74,15 @@ func build_roadside_groups()->void:
 		trees.append(Transform3D(Basis(Vector3.UP,p.x).scaled(Vector3(h*.31,h,h*.31)),point(p)+Vector3.UP*h*.5))
 		obstacles.append(Vector3(p.x,p.y,1.4))
 	Trees.stand(self,Trees.cypress_mesh(1),trees)
+	# A wind-shaped oak frames the mill reveal, with lower olives behind it.
+	# Their clear trunks keep the driving line open beneath the canopy.
+	var crowns:Array[Transform3D]=[]
+	for p:Vector2 in [Vector2(-99,40),Vector2(-106,47),Vector2(-127,5),Vector2(161,-28),Vector2(173,-34)]:
+		if distance_to_road(p)<7. or not clear(p):continue
+		var size_m:=5.4+1.7*cos(p.x*.46)
+		crowns.append(Transform3D(Basis(Vector3.UP,p.y*.26).scaled(Vector3(size_m*1.05,size_m*.95,size_m*.83)),point(p)))
+		obstacles.append(Vector3(p.x,p.y,1.52))
+	Trees.stand(self,Olive.holm_oak(2),crowns)
 
 # Sparse clumps break the junction between the tyre-worn lane and the meadow.
 func dress_shoulders()->void:
@@ -87,7 +96,7 @@ func dress_shoulders()->void:
 		var foot:=Color("#50603b");var head:=Color("#959660") if i%3 else Color("#ae9c64")
 		for v:Vector3 in [stem-width,stem+width,tip]:
 			blades.set_color(head if v==tip else foot);blades.set_normal(Vector3.UP);blades.add_vertex(v)
-	var mat:=StandardMaterial3D.new();mat.vertex_color_use_as_albedo=true;mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var mat:=ShaderMaterial.new();mat.shader=preload("res://ringbay/verge_wind.gdshader")
 	blades.set_material(mat);var tuft:=blades.commit()
 	for road:Dictionary in routes:
 		if road.grade=="open":continue
@@ -229,8 +238,24 @@ func house(p:Vector2,w:float,h:float,yaw:float,theme:int)->void:
 			best=score;chosen=q;bed=hi+.07;foot=hi-lo+.6
 	if best==INF:return
 	var s:=site(chosen,w*.55);s.position.y=bed
-	var g:=craft.villa(s,Vector3.ZERO,w,h,yaw,theme)
-	art.box(g,Vector3(0,-foot*.5,0),Vector3(w+.2,foot,w*.72),"#978878");craft.batch(s)
+	var g:Node3D
+	if chosen.x>100. and chosen.y<68.:
+		g=art.group(s);g.rotation.y=yaw
+		var waterfront:=preload("res://white_sail_waterfront.gd").new()
+		waterfront.store(g,w,w*.7,h,"#c9b491" if theme%2==0 else "#cabba0","#975e46")
+		waterfront.hoist(g,w*.22,h-.18,w*.36)
+	else:
+		g=craft.villa(s,Vector3.ZERO,w,h,yaw,theme)
+	var rear:=art.group(g,Vector3(0,0,-w*.358));rear.rotation.y=PI
+	for side:float in [-1.,1.]:
+		craft.windows(rear,Vector3(side*w*.24,h*.68,.04),side<0.,"#536f63")
+	art.box(rear,Vector3(0,h*.31,.14),Vector3(w*.80,.18,.43),"#958265")
+	var end:=art.group(g,Vector3(-w*.51,0,0));end.rotation.y=-PI*.5
+	craft.windows(end,Vector3(0,h*.60,.03),false,"#4d655a")
+	var base_depth:=foot+2.4
+	var podium:=art.box(g,Vector3(0,-base_depth*.5,0),Vector3(w+.46,base_depth,w*.74),"#827865")
+	podium.material_override=preload("res://harbour_materials.gd").sample(0,"#837968",2.8,false,.72)
+	craft.batch(s)
 
 func build_sites()->void:
 	var forge:=site(projected(Vector2(-136,-92)),8.);preload("res://foundry_lift.gd").new().build(forge)
@@ -267,7 +292,13 @@ func build_sites()->void:
 		var s:=art.group(exchange,Vector3((k-1)*8.8,0,0));preload("res://white_sail_exchange.gd").new().customs_porch(s)
 	craft.villa(exchange,Vector3(0,3.9,-2.),18.,6.5,0.,1)
 	for side:float in [-1.,1.]:
-		art.box(exchange,Vector3(side*11.,7.,-2.),Vector3(4.6,14.,5.),"#d8c7a7")
+		var tower_base:=art.box(exchange,Vector3(side*11.,7.,-2.),Vector3(4.6,14.,5.),"#bcac91")
+		var lime:=ShaderMaterial.new();lime.shader=preload("res://port_limewash.gdshader")
+		lime.set_shader_parameter("plaster",Color("#c2ab86"));lime.set_shader_parameter("base_height",7.)
+		lime.set_shader_parameter("lime",preload("res://art/limestone_scan.jpg"));tower_base.material_override=lime
+		for upper:float in [7.8,11.6]:
+			craft.windows(exchange,Vector3(side*11.,upper,.58),true,"#526b67")
+		art.box(exchange,Vector3(side*11.,13.78,-2.),Vector3(5.2,.5,5.6),"#9c8266")
 		art.cyl(exchange,Vector3(side*11.,15.5,-2.),3.6,.05,4.2,"#648b83",8)
 	craft.batch(exchange);pins.port=exchange.position+Vector3.UP*13.
 	for k in 21:
@@ -285,6 +316,25 @@ func build_sites()->void:
 			for zz:float in [-2.4,2.4]:art.cyl(dock,Vector3(xx,-2.,zz),.24,.22,4.8,"#795f48",8)
 		craft.batch(dock)
 	var moor:=art.group(self,Vector3(survey_axis(171),0,survey_axis(47)));var sailboat:=tide.make_ferry(moor);sailboat.scale=Vector3.ONE*1.6;moor.rotation.y=-.8
+	# Lateen yards above the loading arcade mark the final downhill bend.
+	for berth in 2:
+		var edge:Vector2=nodes.port+Vector2(13.+berth*12.,-3.+berth*9.)
+		while height(edge)>0. and edge.x<300.:edge.x+=2.
+		var hull:=tide.make_ferry(self);hull.position=Vector3(edge.x+5.,.1,edge.y)
+		hull.rotation.y=-.67+berth*.19
+		var mast:=art.group(hull);mast.scale=Vector3.ONE*(1.25+berth*.24)
+		art.beam(mast,Vector3.ZERO,Vector3(0,16,0),.22,"#765a40")
+		art.beam(mast,Vector3(-5,6,0),Vector3(3,16,0),.17,"#78563c")
+		var cloth:=SurfaceTool.new();cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 10:
+			var u:=float(k)/10.;var v:=float(k+1)/10.
+			for uv:Vector2 in [Vector2(u,0),Vector2(v,0),Vector2(u,1),Vector2(v,0),Vector2(v,1),Vector2(u,1)]:
+				var hem:=lerpf(5.8,15.7,uv.x)
+				cloth.set_uv(uv);cloth.add_vertex(Vector3(-5.+8.*uv.x,lerpf(hem,4.8+uv.x,uv.y),sin(uv.x*PI)*uv.y*1.1))
+		cloth.generate_normals()
+		var canvas:=ShaderMaterial.new();canvas.shader=preload("res://island_sailcloth.gdshader")
+		canvas.set_shader_parameter("pigment",Color("#ddcca3"));canvas.set_shader_parameter("bleached",Color("#fff2cd"))
+		cloth.set_material(canvas);var sail:=MeshInstance3D.new();sail.mesh=cloth.commit();mast.add_child(sail)
 
 func plant()->void:
 	var rng:=RandomNumberGenerator.new();rng.seed=73421
@@ -293,7 +343,7 @@ func plant()->void:
 	for i in 920:
 		var p:=Vector2(rng.randf_range(-472.,-320.),rng.randf_range(-147.,60.))
 		if ((p-Vector2(-395,-37))/Vector2(78,105)).length()>1. or distance_to_road(p)<7. or not clear(p):continue
-		var h:=rng.randf_range(6.8,11.)
+		var gap:=smoothstep(-.2,.8,sin(p.x*.058+p.y*.033));var h:=rng.randf_range(5.7,9.4)*(1.+.28*gap)
 		oaks.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(h*.78,h,h*.78)),point(p)))
 		obstacles.append(Vector3(p.x,p.y,1.5))
 	Trees.stand(self,Olive.holm_oak(1),oaks)
@@ -424,3 +474,4 @@ func outer_districts()->void:
 	art.beam(lookout,Vector3(-4.,14.,0),Vector3(5.,14.,0),.18,"#534537")
 	for j in 4:art.box(lookout,Vector3(j*1.9-2.5,12.8,0),Vector3(1.6,2.4,.11),"#ab5845" if j%2==0 else "#ead49f")
 	craft.batch(lookout)
+

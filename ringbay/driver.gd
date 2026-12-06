@@ -7,10 +7,12 @@ var sky_finish:ShaderMaterial
 var ambience:Array[AudioStreamPlayer]=[]
 var last_weather_pos:=Vector2(INF,INF)
 var chassis:=preload("res://road_chassis.gd").new()
+var wheel_soil:=preload("res://lorry_wheel_soil.gd").new()
 var truck:Node3D
 var cargo:Node3D
 var engine:=AudioStreamPlayer3D.new()
 var wheels:Array[Node3D]=[]
+var bell_contact:=MeshInstance3D.new()
 var cam:=Camera3D.new()
 var chart:=preload("res://ringbay/chart.gd").new()
 var pos:=Vector2(-128,-82)
@@ -51,6 +53,11 @@ func _ready()->void:
 	add_child(land);land.build()
 	pos=land.nodes.forge
 	truck=land.art.truck(self)
+	var footprint:=PlaneMesh.new();footprint.size=Vector2(2.04,2.04)
+	var contact_mat:=ShaderMaterial.new();contact_mat.shader=preload("res://ringbay/cargo_contact.gdshader")
+	bell_contact.mesh=footprint;bell_contact.material_override=contact_mat;truck.add_child(bell_contact)
+	bell_contact.position=Vector3(-1.42,1.28,0);bell_contact.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;bell_contact.hide()
+	add_child(wheel_soil);wheel_soil.build(land.art)
 	for w in truck.find_children("*","Node3D",true,false):
 		if w.name.begins_with("wheel_"):wheels.append(w)
 	cargo=land.bell;cargo_yard=cargo.transform;yard_parent=cargo.get_parent()
@@ -93,9 +100,9 @@ func district_air()->void:
 	var coast:=smoothstep(100.,190.,pos.x)*smoothstep(-83.,24.,pos.y)
 	var gorge:=1.-smoothstep(.45,1.26,((pos-Vector2(4,-60))/Vector2(55,38)).length())
 	var cave:=1.-smoothstep(4.,15.,land.cave_distance(pos))
-	var haze:=Color("#bfd0d6").lerp(Color("#9eb9a4"),grove).lerp(Color("#efc993"),ridge).lerp(Color("#b7dedb"),coast)
+	var haze:=Color("#afbfc9").lerp(Color("#97ab98"),grove).lerp(Color("#e1b889"),ridge).lerp(Color("#9ababc"),coast)
 	air.fog_light_color=haze
-	air.fog_density=.00048+.0032*grove+.0017*ridge+.0024*coast+.0009*gorge
+	air.fog_density=.00048+.0028*grove+.0013*ridge+.0013*coast+.00074*gorge
 	air.ambient_light_color=Color("#c7dbec").lerp(Color("#b4d2be"),grove).lerp(Color("#dce1bb"),garden).lerp(Color("#abc3dd"),gorge)
 	air.ambient_light_energy=.72+.10*grove-.16*cave
 	daylight.light_color=Color("#ffead0").lerp(Color("#fff3cc"),garden).lerp(Color("#ffd297"),ridge).lerp(Color("#e1f2f6"),coast)
@@ -174,8 +181,12 @@ func camera_follow(dt:float)->void:
 	cam.look_at(at+Vector3(axis.x*2.,0,axis.y*2.))
 func attach_bell()->void:
 	cargo.reparent(truck,false);cargo.transform=Transform3D(Basis.IDENTITY,Vector3(-1.42,1.27,0));loaded=true
+	land.bell.set("carrier",truck);land.bell.call("update_lashings")
+	bell_contact.show()
 func unload()->void:
 	cargo.reparent(land,false);cargo.transform=Transform3D(Basis.IDENTITY,land.point(land.nodes.port+Vector2(4,2))+Vector3.UP*.1);loaded=false;delivered=true
+	land.bell.set("carrier",null);land.bell.call("update_lashings")
+	bell_contact.hide()
 func action()->void:
 	if absf(speed)>2. or sail>=0.:return
 	if consignment!="" and near(LOCAL[consignment][0]):
@@ -193,6 +204,7 @@ func action()->void:
 		boarding=pos;crossing_from=berth(sail_start,sail_end);crossing_to=berth(sail_end,sail_start)
 		recall=clampf(waiting_boat.distance_to(crossing_from)/12.,0.,9.)
 		sail=0.;speed=0.;chassis.reset()
+		wheel_soil.hide()
 	store_progress()
 func berth(a:Vector2,b:Vector2)->Vector2:
 	for i in range(1,51):
@@ -233,6 +245,9 @@ func move_vehicle(dt:float,gas:float,steer:float)->void:
 	place_truck();truck.rotation.z=lerp_angle(truck.rotation.z,atan(grade)+chassis.pitch,1.-exp(-dt*6.))
 	for w in wheels:w.rotation.z-=speed*dt/.52
 	engine.pitch_scale=.71+.56*absf(speed)/13.3;engine.volume_db=-25.+absf(speed)*.35
+	var stone_port:=smoothstep(90.,145.,pos.x)*smoothstep(-45.,0.,pos.y)
+	var dust:=smoothstep(2.,8.,absf(speed))*(.45+.55*loose)*(1.-stone_port)
+	wheel_soil.emit_trail(truck,absf(speed),dt,dust,1.,land.point)
 func _physics_process(dt:float)->void:
 	if not ready_map:return
 	chart.queue_redraw()

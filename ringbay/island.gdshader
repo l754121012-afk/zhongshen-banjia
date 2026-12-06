@@ -80,6 +80,10 @@ void fragment(){
 	track*=.8+.35*soil.seedbed;
 	float edge=d+1.4*(soil.seedbed-.5);
 	float lane=1.-smoothstep(2.55+port*.6,4.05+port*.65,edge);
+	float far_face=smoothstep(18.,94.,length(VERTEX))*cliff;
+	base=mix(base,mix(vec3(.33,.35,.32),vec3(.48,.32,.21),desert),far_face*.39);
+	float dry_band=smoothstep(.23,.76,soil.seedbed)*smoothstep(.15,.64,broad);
+	track=mix(track,vec3(.58,.46,.30),(.19+.21*dry_band)*(1.-port));
 	float sky=texture(exposure_map,(p+vec2(493.,353.))/vec2(978.,706.)).r;
 	ALBEDO=mix(base,track*(1.-tyre*.13),lane)*mix(vec3(.44,.53,.63),vec3(1.),sky*sky);
 	float micro=mix(soil.fine_height,.7*ledges.r+.3*stone,cliff*(1.-lane));

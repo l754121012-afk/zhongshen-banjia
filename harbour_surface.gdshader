@@ -20,5 +20,7 @@ void fragment(){
 	float val=dot(tex,vec3(.30,.54,.16));float mid=tile.x>.5&&tile.y<.5?.13:.47;
 	float dye=clamp(pow(max(.001,val/mid),.73),.41,1.55);
 	ALBEDO=pigment.rgb*mix(1.0,dye,contrast);
+	float chalk=smoothstep(.45,.78,dot(pigment.rgb,vec3(.25,.62,.13)));
+	ALBEDO*=mix(vec3(1.),vec3(.74,.73,.70),chalk);
 	ROUGHNESS=.82+.1*(1.-min(dye,1.));
 }

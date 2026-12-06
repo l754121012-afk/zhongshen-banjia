@@ -28,7 +28,8 @@ void fragment() {
 	vec3 deep = ink*vec3(.49,.71,.82);
 	vec3 sun = ink*vec3(1.35,1.35,.93);
 	ALBEDO = mix(deep,sun,.25*plane+.45*tip+.30*cavity);
-	ALBEDO += vec3(.051,.059,.041)*silver;
+	ALBEDO += vec3(.072,.076,.043)*silver;
+	ALBEDO*=mix(vec3(.78,.86,.90),vec3(1.10,1.065,.93),smoothstep(.18,.76,groups.g*.61+plane*.39));
 	AO = .62+.38*max(cavity,plane*.64);
 	BACKLIGHT = ALBEDO*(.16+.33*tip);
 	ROUGHNESS = .89-.19*silver;

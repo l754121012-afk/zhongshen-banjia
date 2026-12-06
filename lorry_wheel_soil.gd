@@ -49,6 +49,10 @@ func roll(job,truck:Node3D,at:Vector2,pace:float,dt:float)->void:
 	var loose:=smoothstep(1.95,4.35,lateral)
 	var power:=smoothstep(1.35,6.25,pace)*dry*(.48+.52*loose)
 	var view_fade:=1.-smoothstep(22.,LIMIT,sqrt(range_squared))
+	emit_trail(truck,pace,dt,power,view_fade,job.land.surface)
+
+func emit_trail(truck:Node3D,pace:float,dt:float,power:float,view_fade:float,ground:Callable)->void:
+	show()
 	if power>.02:
 		distance+=pace*dt
 		if distance>lerpf(1.36,.77,power):
@@ -56,7 +60,7 @@ func roll(job,truck:Node3D,at:Vector2,pace:float,dt:float)->void:
 			var side:=1. if right else -1.
 			right=not right
 			var wheel:=truck.to_global(Vector3(-2.16,0.,side*1.36))
-			var contact:Vector3=job.land.surface(Vector2(wheel.x,wheel.z))
+			var contact:Vector3=ground.call(Vector2(wheel.x,wheel.z))
 			origins[last]=contact+Vector3.UP*.055
 			var basis3:=truck.global_basis.orthonormalized()
 			tossed[last]=-basis3.x*.77+basis3.z*side*.36

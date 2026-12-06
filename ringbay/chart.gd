@@ -33,8 +33,17 @@ func _draw()->void:
 		for v:Array in route.path:line.append(map_point(Vector2(v[0],v[2]),r))
 		draw_polyline(line,Color("#ffe0a2") if route.grade=="main" else Color("#bfc4a1"),2.8 if route.grade=="main" else 1.15,true)
 	draw_dashed_line(map_point(game.land.nodes.quay,r),map_point(game.land.nodes.lamp,r),Color("#b2e8df"),1.4,3.,true)
+	var destination:String="port" if game.loaded else ""
+	if game.consignment!="":destination=game.LOCAL[game.consignment][0]
+	if destination!="":
+		var stop:=map_point(game.land.nodes[destination],r)
+		draw_circle(stop,4.8,Color("#413f30"))
+		draw_arc(stop,3.2,0,TAU,18,Color("#ffcd82"),1.8,true)
 	var marker:=map_point(game.pos,r)
-	draw_circle(marker,3.7,Color.WHITE);draw_line(marker,marker+Vector2.from_angle(game.yaw)*7.,Color.WHITE,2,true)
+	var forward:=Vector2.from_angle(game.yaw);var side:=forward.orthogonal()
+	draw_circle(marker,6.3,Color("#273d3b"))
+	draw_colored_polygon(PackedVector2Array([marker+forward*8.,marker-forward*4.+side*4.,marker-forward*2.,marker-forward*4.-side*4.]),Color("#fff1cf"))
 	var info:String=game.prompt()
 	var width:=font.get_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+28
-	draw_rect(Rect2(18,20,width,36),Color("#263635e8"));draw_string(font,Vector2(32,45),info,HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.IVORY)
+	draw_rect(Rect2(18,20,width,36),Color("#243635dc"));draw_rect(Rect2(18,20,3,36),Color("#d9a86e"))
+	draw_string(font,Vector2(32,45),info,HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("#f4ecd8"))

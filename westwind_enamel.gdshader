@@ -24,7 +24,7 @@ void fragment() {
 	paint = mix(paint,roof,top);
 	paint = mix(paint,vec3(.64,.47,.265),top * pin * (.65+.30*fade));
 	paint = mix(paint,vec3(.134,.099,.061),lower * (.22 + .18*bloom));
-	ALBEDO = paint;
+	ALBEDO = paint*mix(vec3(1.07,1.04,.99),vec3(.82,.82,.77),lower);
 	ROUGHNESS = .38 + .13*bloom + .22*lower + .05*top;
 	METALLIC = .23;
 	SPECULAR = .53;

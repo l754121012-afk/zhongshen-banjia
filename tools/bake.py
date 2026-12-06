@@ -204,6 +204,11 @@ def survey(step):
  base=base*(1-blend)+terrace_top*blend
  # Outer limestone shelves step down to tidal rocks.
  h=-3+4.6*smooth((coast+4)/9)+.37*base*smooth((coast-3)/7)+.63*base*smooth((coast-12)/12)
+ # A single shoulder screens the warehouses from the last bend. Across
+ # the saddle the lower bank lets the rigging appear before the quay.
+ h+=spur(179,-20,12,7,-.61,6.2,.32)*smooth(coast/8)
+ bay_window=np.exp(-((px-192)/19)**4-((pz+3)/14)**4)*smooth(coast/10)
+ h=h*(1-.36*bay_window)+8*.36*bay_window
  # The wave-cut end of the cape continues into two detached stacks. Their 
  # lower shelves reach the sea independently of the mainland beach ramp.
  for spec in [(315,-199,23,16,.34,81,.27),(343,-179,10,7,.31,75,.10),
