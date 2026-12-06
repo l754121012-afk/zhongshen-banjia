@@ -394,9 +394,9 @@ func evening(value:float)->void:
 	Daylight.set_sky(sky_colors,u)
 	daylight.light_color=Daylight.SUN.lerp(Color("#ffd196"),u)
 	daylight.light_energy=lerpf(Daylight.DIRECT,1.20,u)*(.69 if compatibility else 1.)
-	daylight.rotation_degrees.x=lerpf(Daylight.ALTITUDE,-17.5,u)
+	daylight.rotation_degrees.x=lerpf(-27. if ferry_story else Daylight.ALTITUDE,-17.5,u)
 	atmosphere.ambient_light_color=Daylight.FILL.lerp(Color("#9db3d3"),u)
-	atmosphere.ambient_light_energy=lerpf(Daylight.INDIRECT,.36,u)*(.70 if compatibility else 1.)
+	atmosphere.ambient_light_energy=lerpf(.49 if ferry_story else Daylight.INDIRECT,.36,u)*(.70 if compatibility else 1.)
 	for lamp in quay_lamps:lamp.light_energy=1.18*u;lamp.visible=u>.03
 
 func save()->void:
@@ -406,7 +406,7 @@ func save()->void:
 	if step=="berthing":step="dock"
 	if step=="camp_talk":step="drive"
 	if step=="crane":step="ring" if is_instance_valid(rig) and rig.phase=="mount" else "dock"
-	checkpoint.emit({"lamp_stop":crossing.waiting_at_lamp,"pilot_lamp":crossing.lamp_claimed,"punt_progress":crossing.progress,"punt_trim":crossing.trim,"punt_start":crossing.start,"ferry_story":ferry_story,"rolling_canal":rolling_canal,"rolling_mill":rolling_mill,"tool_roll":tool_roll.snapshot(),"orchard_seen":saw_orchard,"mill_lane_seen":saw_mill_lane,"on_shoulder":layby.outside,"mill_stop":mill_stop,"return_trip":return_trip,"step":step,"first_worked":first_worked,"heard_red_sail":heard_red_sail,"met_quay_smith":port_crane.receiver.met,"fog_reach":fog_reach,"catch_seen":first_catch_seen,"slip":slip,"strap_distance":rope_grip.travel_left,"strap_pull":brace_left,"driven":driven_sections,"events":encounters.snapshot(),"road_lorries":road_traffic.snapshot(),"road_walkers":road_walkers.snapshot(),"repair":rigging_repaired,"pos":pos,"yaw":yaw,"porter":porter,"carry":carried,"turned":depot_turned,"passed":gate_passed,"song":learned,"blessing":blessing,"packed":packed,"visits":visited,"hp":hp,"time":elapsed})
+	checkpoint.emit({"shore_revision":4,"lamp_stop":crossing.waiting_at_lamp,"pilot_lamp":crossing.lamp_claimed,"punt_progress":crossing.progress,"punt_trim":crossing.trim,"punt_start":crossing.start,"ferry_story":ferry_story,"rolling_canal":rolling_canal,"rolling_mill":rolling_mill,"tool_roll":tool_roll.snapshot(),"orchard_seen":saw_orchard,"mill_lane_seen":saw_mill_lane,"on_shoulder":layby.outside,"mill_stop":mill_stop,"return_trip":return_trip,"step":step,"first_worked":first_worked,"heard_red_sail":heard_red_sail,"met_quay_smith":port_crane.receiver.met,"fog_reach":fog_reach,"catch_seen":first_catch_seen,"slip":slip,"strap_distance":rope_grip.travel_left,"strap_pull":brace_left,"driven":driven_sections,"events":encounters.snapshot(),"road_lorries":road_traffic.snapshot(),"road_walkers":road_walkers.snapshot(),"repair":rigging_repaired,"pos":pos,"yaw":yaw,"porter":porter,"carry":carried,"turned":depot_turned,"passed":gate_passed,"song":learned,"blessing":blessing,"packed":packed,"visits":visited,"hp":hp,"time":elapsed})
 	checkpoint_at=pos
 
 func restore()->void:
@@ -425,13 +425,26 @@ func restore()->void:
 	fog_reach=clampf(float(record.get("fog_reach",-999.)),-999.,END+205.)
 	if stage=="call":stage="opening"
 	pos=record.get("pos",pos);yaw=record.get("yaw",yaw);porter=record.get("porter",porter);carried=record.get("carry",false);depot_turned=record.get("turned",false);gate_passed=record.get("passed",false)
+	if ferry_story and not record.has("shore_revision") and stage=="drive":
+		pos=land.migrate_old_lane(pos)
+	if ferry_story and stage=="drive" and int(record.get("shore_revision",0))<3:
+		pos.y+=land.orchard_bend_delta(pos.x)
+	if stage=="drive" and ferry_story and int(record.get("shore_revision",0))<4 and pos.x>1045.:
+		pos=land.migrate_cape_lane(pos)
+	if stage=="drive" and ferry_story and pos.x>land.WATCH and pos.x<land.FAR_QUAY and land.inlet.depth(land,pos)>-.8:
+		# Recover pre-inlet saves formerly parked on the through road.
+		pos=land.road(land.WATCH if pos.x<(land.WATCH+land.FAR_QUAY)*.5 else land.FAR_QUAY,true)
+		yaw=(land.road(pos.x+2.,true)-pos).angle()
 	blessing=record.get("blessing",false);learned=record.get("song",false);packed=record.get("packed",false);visited=record.get("visits",0);hp=record.get("hp",100.);elapsed=record.get("time",0.)
 	first_worked=record.get("first_worked",stage not in ["opening","call"]);mountain_cup.visible=blessing
 	if stage=="punt" and ferry_story:
 		crossing.waiting_at_lamp=record.get("lamp_stop",false) and not crossing.lamp_claimed
 		crossing.progress=clampf(record.get("punt_progress",0.),0.,1.)
 		crossing.trim=clampf(record.get("punt_trim",0.),-5.,5.)
-		crossing.start=record.get("punt_start",crossing.start)
+		if record.has("shore_revision"):
+			crossing.start=record.get("punt_start",crossing.start)
+		else:
+			crossing.start=crossing.plan(land,0.)
 	if stage not in ["opening","call","yard","silence","drive","punt","dock","ring","arrival","ledger","invite"]:stage="yard"
 	if stage=="yard":
 		girl.position=SMITH_REST+Vector3(-1.70,0,.91)
@@ -973,7 +986,7 @@ func _physics_process(dt:float)->void:
 				if answer_time>2.8:
 					if lesson_assist:
 						worker.hide();worker.get_node("ArmR").rotation=Vector3.ZERO
-					learned=true;switch("drive");tell("老渡工：翻山直接走就成。要是怕港里起雾，瞧对岸小屋檐下那盏灯，坐渡台过去就够得着。",6.)
+					learned=true;switch("drive");tell("老渡工：赶时间就回红棚拐上坡。你要是担心港里起雾，把车开上来，我带你去对岸借盏灯。",6.)
 		"crane":
 			if rig.phase=="mount":
 				var before:float=port_tackle.elapsed
@@ -1532,6 +1545,7 @@ func next_task()->String:
 			return "沿木坡走上车尾，放好铜钟。" if gate_passed else "转动钟杠，从两根石柱之间穿过去。"
 		"silence","drive":
 			if ferry_story and not learned:return "进旧渡湾，向老船主学叫红帆回家的船号。"
+			if ferry_story and old_road and pos.x>=land.FAR_QUAY-3.:return "顺着灯房后的海岬路进港，把船号敲给红帆听。"
 			return "翻过石耳山口，把船号敲给港外的红帆听。" if learned else "把铜钟送到白帆港。两条路都能到。"
 		"camp_talk":return "听听帆匠的托付，再带上钟垫出发。"
 		"listen":return "跟老渡工学敲家里的船号。"

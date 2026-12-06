@@ -21,42 +21,80 @@ func signal_lights(count:int,clock:float)->void:
 	last_count=count
 
 
-func radius(land,p:Vector2)->float:
-	return Vector2((p.x-CENTER)/LENGTH,(p.y-land.branch(p.x)-OFFSET)/WIDTH).length()
+# Tidal shoreline measured from the same survey as the driveable lanes.
+# Positive depths are seaward. The two headlands narrow towards their slips.
+var sampled_coast:Dictionary[int,float]={}
+func coast_z(land,x:float)->float:
+	var i:=roundi(x*2.)
+	if absf(x*2.-i)>.00001 or x< -40. or x>1740.:return survey_coast(land,x)
+	if not sampled_coast.has(i):sampled_coast[i]=survey_coast(land,x)
+	return sampled_coast[i]
+
+func survey_coast(land,x:float)->float:
+	var shelf:=74.+16.*sin(x*.019)+11.*sin(x*.046)
+	# Alternate long noses and narrow coves along the outer banks.
+	var exposed:float=(1.-smoothstep(290.,370.,x))+smoothstep(1010.,1095.,x)*(1.-smoothstep(1395.,1480.,x))
+	shelf+=exposed*(21.*sin(x*.039+.8)+9.*sin(x*.081)+5.*sin(x*.154))
+	var lip:=lerpf(shelf,13.,smoothstep(702.,784.,x)*(1.-smoothstep(land.FAR_QUAY,land.FAR_QUAY+75.,x)))
+	var phase:=clampf(inverse_lerp(786.,land.FAR_QUAY-2.,x),0.,1.)
+	var throat:=pow(sin(PI*phase),.88)*(1.+.09*sin(phase*TAU*2.))
+	var coast:float=land.branch(x)+lip-throat*minf(448.,land.branch(x)-land.center(x)-43.)
+	# The orchard bends across an inland shelf. Its cliff does not follow every steering input.
+	var grove:float=smoothstep(-15.,40.,x)*(1.-smoothstep(265.,360.,x))
+	if grove>0.:
+		var outer:=151.+21.*sin(x*.028)+8.*sin(x*.077)
+		coast=lerpf(coast,maxf(outer,land.center(x)+85.),grove)
+	var east:=smoothstep(1027.,1095.,x)*(1.-smoothstep(1400.,1470.,x))
+	if east>0.:
+		var noses:=64.*(smoothstep(1050.,1128.,x)-smoothstep(1148.,1230.,x))+48.*(smoothstep(1260.,1318.,x)-smoothstep(1334.,1390.,x))
+		coast=lerpf(coast,land.branch(x)+72.+noses+8.*sin(x*.071),east)
+	return coast
+
+func depth(land,p:Vector2)->float:
+	return p.y-coast_z(land,p.x)
 
 func shore_height(land,p:Vector2,base:float)->float:
-	if absf(p.x-CENTER)>LENGTH*1.23:return base
-	var r:=radius(land,p)
-	if r>=1.23:return base
-	var shore:=level+lerpf(-2.7,1.05,smoothstep(.83,1.08,r))
-	return lerpf(shore,base,smoothstep(1.07,1.23,r))
+	if p.x>1530.:return base
+	var weight:=1.-smoothstep(1440.,1530.,p.x)
+	var z:=depth(land,p)
+	var foreshore:=level-clampf(z*.42,-10.,13.)
+	var old_height:=lerpf(base,foreshore,weight*smoothstep(-33.,-1.,z))
+	var exposed:float=(1.-smoothstep(290.,370.,p.x))+smoothstep(1010.,1095.,p.x)*(1.-smoothstep(1395.,1480.,p.x))
+	if exposed<=0. or z< -55. or z>4.:return old_height
+	var joint:=3.5*sin(p.x*.084)+2.2*sin(p.x*.18+.4)
+	var toe:=smoothstep(-5.,4.,-z+joint*.36)
+	var bench:=smoothstep(11.,19.,-z+joint)
+	var crown:=smoothstep(28.,46.,-z-joint)
+	var shelf_height:=lerpf(foreshore,level+4.4,toe)
+	shelf_height=lerpf(shelf_height,lerpf(level,base,.43),bench)
+	return lerpf(old_height,lerpf(shelf_height,base,crown),exposed*weight)
 
 func shore_point(land,u:float,v:float)->Vector2:
 	var x:=CENTER+u*LENGTH
-	return Vector2(x,land.branch(x)+OFFSET+v*WIDTH)
+	return Vector2(x,coast_z(land,x)+(v+1.)*WIDTH)
 
 func outline(land)->PackedVector2Array:
 	var loop:=PackedVector2Array()
-	for i in 97:loop.append(shore_point(land,cos(TAU*i/96.),sin(TAU*i/96.)))
+	for x in range(180,1491,5):loop.append(Vector2(x,coast_z(land,x)))
+	loop.append(Vector2(1490,585));loop.append(Vector2(180,585))
 	return loop
 
 func build(land)->void:
-	var mesh:=SurfaceTool.new()
-	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(64):
-		var lo:float=cos(PI*i/64.)
-		var hi:float=cos(PI*(i+1)/64.)
-		var near0:Vector2=shore_point(land,lo,-sin(PI*i/64.))
-		var far0:Vector2=shore_point(land,lo,sin(PI*i/64.))
-		var near1:Vector2=shore_point(land,hi,-sin(PI*(i+1)/64.))
-		var far1:Vector2=shore_point(land,hi,sin(PI*(i+1)/64.))
-		for p:Vector2 in [near0,far1,near1,near0,far0,far1]:
-			mesh.set_normal(Vector3.UP);mesh.set_uv(p*.08);mesh.add_vertex(Vector3(p.x,level,p.y))
-	var sheet:=MeshInstance3D.new()
-	sheet.mesh=mesh.commit()
-	var water:=ShaderMaterial.new()
-	water.shader=preload("res://tide_sea.gdshader")
-	sheet.material_override=water;land.add_child(sheet)
+	var foam:=SurfaceTool.new()
+	foam.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x in range(185,1490,3):
+		var z:=coast_z(land,x)
+		var next_z:=coast_z(land,x+3.)
+		for uv:Vector2 in [Vector2(0.,0.),Vector2(3.,24.),Vector2(3.,0.),Vector2(0.,0.),Vector2(0.,24.),Vector2(3.,24.)]:
+			var station:=x+uv.x
+			var fade:=smoothstep(185.,242.,station)*(1.-smoothstep(1430.,1490.,station))
+			foam.set_color(Color(1.,1.,1.,fade))
+			foam.set_uv(Vector2(station,uv.y))
+			foam.add_vertex(Vector3(station,level+.11,(z if uv.x==0. else next_z)+uv.y))
+	var surf:=MeshInstance3D.new()
+	var finish:=ShaderMaterial.new();finish.shader=preload("res://bay_surf.gdshader")
+	surf.mesh=foam.commit();surf.material_override=finish;surf.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	land.add_child(surf)
 	# The ferry landing spans the bank and reaches open water.
 	var bank:=shore_point(land,0.,-1.)
 	var dock=land.a.group(land,Vector3(bank.x,level+.86,bank.y))

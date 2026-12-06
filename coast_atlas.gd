@@ -27,8 +27,12 @@ func plan_route(job)->void:
 	var land=job.land
 	var x:float=job.pos.x
 	if job.learned:
-		destination="翻过石耳山口去白帆港" if x<land.JOIN else "白帆港吊钟架"
+		destination="沿对岸海岬进白帆港" if job.old_road and x>=land.FAR_QUAY-3. else ("翻过石耳山口去白帆港" if x<land.JOIN else "白帆港吊钟架")
 		if job.old_road and x<land.JOIN:
+			if x<=land.WATCH+10.:
+				road_section(land,x,land.WATCH,true)
+				for i in 41:suggested.append(job.crossing.plan(land,i/40.))
+				x=land.FAR_QUAY
 			road_section(land,x,land.JOIN,true);x=land.JOIN
 		road_section(land,x,job.END,false)
 	else:
@@ -39,6 +43,10 @@ func plan_route(job)->void:
 			if job.pos.distance_squared_to(lane[i])<job.pos.distance_squared_to(lane[closest]):closest=i
 		if closest>0 and closest<lane.size()-1 and land.bay_lane_gap(job.pos)<8.:
 			suggested.append(job.pos);suggested.append_array(lane.slice(closest));x=lane[-1].x
+		elif job.old_road and x>=land.FAR_QUAY-6.:
+			road_section(land,x,land.JOIN,true)
+			road_section(land,land.JOIN,land.BAY_ENTRY,false)
+			suggested.append_array(lane);x=lane[-1].x
 		elif not job.old_road and x>land.FORK+70.:
 			road_section(land,x,land.BAY_ENTRY,false);suggested.append_array(lane);x=lane[-1].x
 		elif not job.old_road:
@@ -50,7 +58,7 @@ func open(map,job=null)->void:
 	survey=map
 	var points:=PackedVector2Array([map.point])
 	for path in map.paths:points.append_array(path)
-	points.append_array(map.inlet_polygon)
+	if map.inlet_polygon.size()>2:points.append_array(map.inlet_polygon.slice(0,-2))
 	for place:Vector2 in map.marks.values():points.append(place)
 	for reef:Vector3 in map.shoals:points.append(Vector2(reef.x,reef.z))
 	bounds=Rect2(points[0],Vector2.ZERO)

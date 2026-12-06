@@ -3,6 +3,8 @@ render_mode cull_disabled;
 #include "res://road_soil.gdshaderinc"
 #include "res://bell_field_surface.gdshaderinc"
 varying vec3 world;
+varying float ground_rise;
+uniform sampler2D shore_beds : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D limestone_scan : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec4 grove_sites[8];
 float woodland_cover(float x,float lateral,float irregular) {
@@ -31,7 +33,7 @@ float path_distance(vec2 p,vec2 a,vec2 b) {
 	vec2 axis=b-a;
 	return length(p-a-axis*clamp(dot(p-a,axis)/dot(axis,axis),0.,1.));
 }
-void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+void vertex(){ground_rise=NORMAL.y;world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
 	vec2 p=world.xz;
 	float d=min(abs(UV.x),abs(UV.y));
@@ -199,4 +201,38 @@ void fragment(){
 		ALBEDO=mix(ALBEDO,flag,apron);
 		ROUGHNESS=mix(ROUGHNESS,.94-.32*splash,apron);
 	}
+
+	// Weathered cliff faces and a continuous wet stone line on the tidal coast.
+	float bank=smoothstep(-34.,-10.,UV2.x)*(1.-smoothstep(7.,17.,UV2.x));
+	vec3 cut=mix(vec3(.28,.225,.15),vec3(.59,.52,.37),broad*.65+.25*med);
+	float ledge=smoothstep(.58,.83,fract(world.y*.28+.09*sin(p.x*.13)));
+	vec2 cliff_uv=vec2((p.x+p.y*.56)*.054,world.y*.090);
+	vec3 tidal_beds=texture(shore_beds,cliff_uv).rgb;
+	float bed_tone=dot(tidal_beds,vec3(.28,.56,.16));
+	// Warm caps and cool broken bedding remain distinct at planning distance.
+	vec2 strata=vec2(p.x*.047,world.y*.11+p.x*.012);
+	float bed_joint=noise2(strata)+.34*noise2(strata*2.7);
+	cut=mix(vec3(.20,.205,.222),vec3(.55,.423,.289),smoothstep(.33,.92,bed_joint));
+	cut=mix(cut,vec3(.326,.38,.345),.28*(1.-smoothstep(2.,13.,world.y)));
+	cut*=.72+.56*clamp(bed_tone*2.5,0.,1.)+.14*ledge;
+
+	float stone_face=(1.-smoothstep(.58,.90,ground_rise))*smoothstep(-95.,-27.,UV2.x);
+	ALBEDO=mix(ALBEDO,cut,max(bank,stone_face)*(1.-is_road));
+	float orchard_belt=smoothstep(32.,76.,p.x)*(1.-smoothstep(268.,345.,p.x));
+	float plots=smoothstep(6.,14.,abs(UV.x))*(1.-smoothstep(47.,74.,abs(UV.x)));
+	vec3 stubble=mix(vec3(.30,.195,.069),vec3(.58,.423,.14),broad*.75+.17*med);
+	ALBEDO=mix(ALBEDO,stubble,orchard_belt*plots*.66*(1.-is_road));
+	float headland=smoothstep(1010.,1070.,p.x)*(1.-smoothstep(1240.,1320.,p.x));
+	float ribs=smoothstep(8.,18.,abs(UV.x))*(1.-smoothstep(64.,106.,abs(UV.x)));
+	ALBEDO=mix(ALBEDO,cut*.87,headland*ribs*.67*(1.-is_road));
+
+	// The crushed limestone running surface stays readable beyond the wheel-rut LOD.
+	float road_bench=(1.-smoothstep(width+.15,width+1.82,edge))*(1.-wharf);
+	vec3 warm_gravel=mix(vec3(.38,.27,.165),vec3(.65,.535,.35),.64+.28*broad);
+	float wagon_tracks=rut*(.10+.15*fade_detail);
+	ALBEDO=mix(ALBEDO,warm_gravel*(1.-wagon_tracks),road_bench*(.48+.42*(1.-fade_detail)));
+	float wash=smoothstep(1210.,1231.,p.x)*(1.-smoothstep(1272.,1290.,p.x))*smoothstep(-70.,-18.,UV.y)*(1.-smoothstep(86.,144.,UV.y))*step(-140.,UV2.x);
+	ALBEDO=mix(ALBEDO,mix(cut,vec3(.19,.22,.20),.36),wash);
+	float cliff_fill=stone_face*(1.-is_road);
+	EMISSION=ALBEDO*vec3(.070,.074,.092)+cliff_fill*vec3(.065,.075,.100);
 }

@@ -15,7 +15,7 @@ var pilot_lamp:Node3D
 var lamp_claimed:=false
 var waiting_at_lamp:=false
 var throttle_released:=false
-const LAMP_STOP:=.64
+const LAMP_STOP:=DISEMBARK
 
 func alongside()->bool:
 	return absf(progress-LAMP_STOP)<.047
@@ -56,6 +56,35 @@ func make_lamp_station(land)->void:
 	var amber:=StandardMaterial3D.new();amber.albedo_color=Color("#ffe5a0")
 	amber.emission_enabled=true;amber.emission=Color("#ffba48");amber.emission_energy_multiplier=2.4
 	globe.material_override=amber
+	# A fixed harbour light identifies the landing even after the pilot
+	# lends the small travelling lamp to a driver.
+	# The pilot house sits on the end of a masonry mole. Follow the ferry
+	# lane on its outside so the retaining wall never crosses the deck.
+	var coping:Vector3=pier.global_position+side*2.0
+	for i in range(1,21):
+		var t:=lerpf(LAMP_STOP,1.,i/20.)
+		var lane:=plan(land,t)
+		var ahead:=plan(land,minf(1.,t+.004))-plan(land,t-.004)
+		var edge:Vector2=lane+ahead.normalized().orthogonal()*9.8
+		var height:=maxf(land.inlet.level+.8,land.surface(edge).y+.25)
+		var next:=Vector3(edge.x,height,edge.y)
+		var midpoint:=coping.lerp(next,.5)
+		var foot:float=land.inlet.level-3.2
+		var wall=a.box(land,Vector3(midpoint.x,(foot+midpoint.y)*.5,midpoint.z),Vector3(coping.distance_to(next)+.35,midpoint.y-foot,3.6),"#ad9771")
+		wall.rotation.y=-atan2(next.z-coping.z,next.x-coping.x)
+		coping=next
+	a.cyl(pier,Vector3(1.2,-1.7,.25),5.8,4.5,3.7,"#ae9b79",10)
+	var tower=a.group(pier,Vector3(2.6,0,.4))
+	tower.scale=Vector3(1.72,1.6,1.72)
+	a.cyl(tower,Vector3.UP*7.,1.58,1.02,14.,"#e8cf9d",10)
+	a.cyl(tower,Vector3.UP*11.8,1.13,1.10,1.35,"#a05237",10)
+	a.cyl(tower,Vector3.UP*14.1,1.54,1.54,.4,"#77543c",10)
+	var lens=a.cyl(tower,Vector3.UP*15.25,.96,.96,2.,"#ffc768",10)
+	lens.material_override=amber
+	for index in 6:
+		var angle:=index*TAU/6.
+		a.cyl(tower,Vector3(cos(angle),15.25,sin(angle)),.085,.085,2.1,"#604837",6)
+	a.cyl(tower,Vector3.UP*16.7,1.55,.15,1.25,"#875039",10)
 	a.cyl(pilot_lamp,Vector3.UP*.85,.39,.19,.23,"#80623c",10)
 	var glow:=OmniLight3D.new();glow.light_color=Color("#ffcf84");glow.omni_range=5.;glow.light_energy=1.3;pilot_lamp.add_child(glow)
 
@@ -67,10 +96,16 @@ func register(land,body:MeshInstance3D,solid:bool=true)->void:
 		land.block(Vector2(box.get_center().x,box.get_center().z),minf(box.size.x,box.size.z)*.5+.35)
 
 func plan(land,t:float)->Vector2:
-	var x:=lerpf(land.WATCH,862.,t)
-	var shoulder:=2.+52.*smoothstep(.09,EMBARK,t)*(1.-smoothstep(DISEMBARK,1.,t))
-	return land.road(x,true,shoulder)
-
+	var near_slip:Vector2=land.road(land.WATCH,true,2.)
+	var far_slip:Vector2=land.road(land.FAR_QUAY,true,2.)
+	var left_x:float=land.WATCH+7.
+	var right_x:float=land.FAR_QUAY-5.
+	var cast_off:=Vector2(left_x,land.inlet.coast_z(land,left_x)+8.)
+	var tie_up:=Vector2(right_x,land.inlet.coast_z(land,right_x)+8.)
+	if t<EMBARK:return near_slip.lerp(cast_off,t/EMBARK)
+	if t>DISEMBARK:return tie_up.lerp(far_slip,inverse_lerp(DISEMBARK,1.,t))
+	var u:=inverse_lerp(EMBARK,DISEMBARK,t)
+	return cast_off.lerp(tie_up,u)+Vector2(0.,4.*sin(PI*u))
 func water_depth(land,t:float)->float:
 	var p:=plan(land,t)
 	return land.inlet.level-land.surface(p).y
@@ -97,14 +132,19 @@ func build(land)->void:
 	make_lamp_station(land)
 	var a=land.a
 	var mill=land.site(land.road(431.,false,-20.))
+	mill.scale=Vector3(1.51,1.40,1.51)
+	mill.rotation.y=1.04
 	register(land,a.cyl(mill,Vector3.UP*9.,4.,2.5,22.,"#cfb98b",8))
 	a.cyl(mill,Vector3.UP*21.,3.4,.22,4.2,"#935d48",8)
-	rotor=a.group(mill,Vector3(-2.9,17.,0))
+	rotor=a.group(mill,Vector3(-3.45,17.,0))
+	a.cyl(mill,Vector3.UP*13.3,3.52,3.52,.46,"#9f7d59",12)
 	for i in 4:
 		var spar=a.group(rotor,Vector3.ZERO)
 		spar.rotation.x=i*PI*.5
 		a.box(spar,Vector3(0,5.1,0),Vector3(.24,10.3,.24),"#57493e")
-		a.box(spar,Vector3(0,6.8,1.0),Vector3(.16,6.4,2.),"#eddcb3")
+		a.box(spar,Vector3(0,7.0,1.13),Vector3(.16,6.7,2.28),"#eddcb3")
+		for rib in 4:
+			a.box(spar,Vector3(-.13,4.4+rib*1.73,1.12),Vector3(.10,.13,2.36),"#997853")
 	var arch=land.site(land.road(land.WATCH,true,17.))
 	# Paired sheers and the asymmetric red yard are readable above the tree line.
 	a.beam(arch,Vector3(-4,-2,0),Vector3(0,20,0),.47,"#664d3b")
@@ -114,20 +154,13 @@ func build(land)->void:
 	for i in 8:
 		a.box(cord,Vector3(0,-(8-i)*.37,i+.5),Vector3(.18,(8-i)*.74,1.04),"#ae4838" if i%3 else "#ca5842")
 	# Split limewashed landing, visible from the upstream road and the deck.
-	var landing=land.site(land.road(870.,true,17.))
+	var landing=land.site(land.road(land.FAR_QUAY+10.,true))
+	var exit_axis:Vector2=land.road(land.FAR_QUAY+11.,true)-land.road(land.FAR_QUAY+9.,true)
+	landing.rotation.y=-exit_axis.angle()
 	for side:float in [-1.,1.]:
-		register(land,a.cyl(landing,Vector3(0,5.3,side*3.6),1.05,.65,12.5,"#e5d7ac",8))
-		a.cyl(landing,Vector3(0,10.8,side*3.6),.8,.72,1.3,"#457c77",8)
-	a.beam(landing,Vector3(0,10.7,-3.6),Vector3(0,10.7,3.6),.32,"#655139")
-	var middle:=plan(land,.48)
-	var along:Vector2=(plan(land,.49)-plan(land,.47)).normalized()
-	var span=land.site(middle)
-	span.rotation.y=-along.angle()
-	span.position.y=land.inlet.level
-	for side:float in [-1.,1.]:
-		register(land,a.box(span,Vector3(0,3.,side*18.),Vector3(3.5,15.,4.5),"#a59579"))
-		a.beam(span,Vector3(0,4.,side*17.),Vector3(0,11.,side*10.),.78,"#d2bfa1")
-	register(land,a.box(span,Vector3(0,12.,0),Vector3(2.8,1.2,43.),"#c5ac87"),false)
+		register(land,a.cyl(landing,Vector3(0,5.3,side*5.8),1.05,.65,12.5,"#e5d7ac",8))
+		a.cyl(landing,Vector3(0,10.8,side*5.8),.8,.72,1.3,"#457c77",8)
+	a.beam(landing,Vector3(0,10.7,-5.8),Vector3(0,10.7,5.8),.32,"#655139")
 	var pass_site=land.site(land.road(1112.,false,15.))
 	for side:float in [-1.,1.]:
 		var pier=a.box(pass_site,Vector3(0,11.,side*5.),Vector3(4.8,28.,4.5),"#d3bc92")
@@ -136,6 +169,22 @@ func build(land)->void:
 	a.beam(pass_site,Vector3(0,22,-5.),Vector3(0,22,5.),.74,"#805a3c")
 	a.cyl(pass_site,Vector3(0,18.,0),2.7,1.1,4.2,"#927147",12)
 	deck=a.group(land,Vector3.ZERO)
+	# The open centre takes the bell truck. The pilot works in the outboard
+	# cabin opposite the lamp pier, keeping both loading ends visible.
+	for sign_:float in [-1.,1.]:
+		a.box(deck,Vector3(0,-.60,sign_*2.93),Vector3(11.1,.92,.9),"#365e5d")
+		a.box(deck,Vector3(0,-.25,sign_*3.38),Vector3(10.6,.18,.09),"#eee0bd")
+		for end_:float in [-1.,1.]:
+			var bow=a.box(deck,Vector3(end_*5.18,-.50,sign_*2.95),Vector3(1.38,.75,.85),"#547876")
+			bow.rotation.z=end_*.22
+	a.box(deck,Vector3(-1.8,-.13,-3.90),Vector3(4.8,.48,2.10),"#5c7168")
+	a.box(deck,Vector3(-1.8,1.16,-3.89),Vector3(3.75,2.42,1.92),"#e3d7b4")
+	a.box(deck,Vector3(-1.8,2.52,-3.89),Vector3(4.58,.24,2.44),"#447871")
+	for x:float in [-2.92,-1.82,-.72]:
+		a.box(deck,Vector3(x,1.71,-2.91),Vector3(.83,.84,.064),"#406364")
+		a.box(deck,Vector3(x,1.71,-4.87),Vector3(.83,.84,.064),"#406364")
+	a.cyl(deck,Vector3(-3.18,3.68,-3.83),.11,.08,2.32,"#8f6946",9)
+	a.box(deck,Vector3(-2.64,4.5,-3.83),Vector3(1.12,.61,.07),"#bb5d39")
 	a.box(deck,Vector3(0,-.52,0),Vector3(10.,.95,6.4),"#634c38")
 	for i in 16:a.box(deck,Vector3(-4.72+i*.63,-.04,0),Vector3(.60,.15,6.35),"#b18a5a" if i%3 else "#9f794e")
 	for z:float in [-2.9,2.9]:
@@ -214,7 +263,7 @@ func steer(job,dt:float,input:Vector2)->void:
 	job.truck.position=p+Vector3.UP*.06;job.truck.rotation=Vector3(0,-job.yaw,atan2(nose.y,Vector2(nose.x,nose.z).length()))
 	if floori(progress*6.)!=sector and progress<1.:job.save()
 	if progress>=1.:
-		job.pos=plan(job.land,1.);job.yaw=(job.land.road(865.,true)-job.land.road(862.,true)).angle()
+		job.pos=plan(job.land,1.);job.yaw=(job.land.road(job.land.FAR_QUAY+3.,true)-job.land.road(job.land.FAR_QUAY,true)).angle()
 		job.truck.position=job.land.surface(job.pos);job.truck.rotation.y=-job.yaw
 		deck.position=position_at(job.land,DISEMBARK)
 		job.switch("drive")

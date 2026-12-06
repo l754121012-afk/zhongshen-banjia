@@ -78,6 +78,7 @@ func villages()->void:
 	for info:Vector3 in [Vector3(49,19,4),Vector3(158,-28,3),Vector3(472,28,5),Vector3(664,-34,4),Vector3(788,27,3),Vector3(1004,-35,3),Vector3(1348,-28,3)]:
 		for i in int(info.z):
 			var x:=info.x+(i%3)*12.+rng.randf_range(-2.,2.);var s:=signf(info.y)
+			if valley.ferry_basin and info.x==788:x-=33.
 			var shore_offset:float=-23. if valley.ferry_basin and info.x==788 else info.y
 			var n:=anchor(x,shore_offset+s*floori(i/3.)*12.,info.x==788)
 			var width:=rng.randf_range(4.5,7.7)
@@ -94,15 +95,216 @@ func villages()->void:
 			if i==0:craft.plant(n,Vector3(2.8,0,3.3),int(x));a.jar(n,Vector3(-2.4,0,3.),.74,"#b36e52")
 			batch(n,340.)
 	for info:Vector2 in [Vector2(84,23),Vector2(632,-27),Vector2(892,18),Vector2(1468,-24)]:
-		var m:=anchor(info.x,info.y,info.x==892);a.cyl(m,Vector3.UP*3.,1.8,1.21,6.,"#d7c9a8");a.cyl(m,Vector3.UP*6.38,1.74,.12,1.1,"#a66349")
+		var m:=anchor(1017. if valley.ferry_basin and info.x==892 else info.x,info.y,info.x==892);a.cyl(m,Vector3.UP*3.,1.8,1.21,6.,"#d7c9a8");a.cyl(m,Vector3.UP*6.38,1.74,.12,1.1,"#a66349")
+		if valley.ferry_basin and info.x==632:
+			m.scale=Vector3(3.7,4.2,3.7)
+			valley.block(Vector2(m.position.x,m.position.z),6.)
 		var sails:=a.group(m,Vector3(-1.45,4.74,0));chime_wheels.append(sails)
 		for j in 7:
 			var arm:=a.group(sails);arm.rotation.x=TAU*j/7.
 			a.beam(arm,Vector3.ZERO,Vector3(0,2.88,0),.047,"#815f48");a.box(arm,Vector3(0,1.76,.22),Vector3(.07,1.62,.51),"#e5d8b9")
+	if valley.ferry_basin:headland_settlements()
 	var shrine:=anchor(1192,19);craft.temple(shrine,Vector3.ZERO);batch(shrine,510.)
 
+func headland_settlements()->void:
+	# The port skyline climbs inland. Houses share terraces, their quay stays clear.
+	for tier in 3:
+		for lot in 5:
+			if tier==2 and lot in [1,2,3]:continue
+			var x:=1502.+lot*17.+tier*5.
+			var site:=anchor(x,-22.-tier*13.)
+			var width:=9.+(lot%3)*1.2
+			var house:=craft.villa(site,Vector3.ZERO,width,5.4+tier*.7,-.16+.08*(lot%4),(tier+lot)%3)
+			a.box(house,Vector3(0,-2.7,0),Vector3(width+.25,5.6,width*.73),"#bca27f")
+			valley.block(Vector2(site.position.x,site.position.z),width*.48)
+			batch(site,620.)
+	port_loggia()
+	# White canvas seen through the pass locates the customs quay.
+	var port:Node3D=valley.stations.port
+	var roadstead:=a.group(port,Vector3(-22.,valley.inlet.level-port.position.y+.65,64.))
+	roadstead.rotation.y=-.46
+	var ship:=preload("res://tide_art.gd").new()
+	var hull:=ship.make_ferry(roadstead)
+	hull.scale=Vector3(2.6,2.85,2.4)
+	for panel in ship.sail.get_children():
+		if panel is MeshInstance3D:panel.material_override=a.material("#eee6c9")
+	var mast=a.group(hull,Vector3(-2.4,0,0))
+	a.cyl(mast,Vector3.UP*3.85,.18,.095,7.7,"#78573b",10)
+	var topsail=ship.sail_mesh(mast)
+	topsail.position.y=1.6;topsail.scale=Vector3(1.2,1.29,1.29)
+	for panel in topsail.get_children():
+		if panel is MeshInstance3D:panel.material_override=a.material("#fff0cb")
+	batch(roadstead,980.)
+	# The fault is visible across the bay before the truck reaches its cut.
+	var saddle:=anchor(942.,0.)
+	for side:float in [-1.,1.]:
+		var station:=942.+side*53.
+		var foot:Vector2=valley.road(station,false,-48.-8.*side)
+		var world_foot:Vector3=valley.surface(foot)
+		var block_root:=a.group(saddle,Vector3.ZERO)
+		block_root.global_position=world_foot
+		block_root.rotation.y=side*.24
+		var shape:=SurfaceTool.new();shape.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var prior:=PackedVector3Array()
+		var heights:=[-.12,.22,.51,.72,1.]
+		var extents:=[1.46,1.12,.98,.91,.72]
+		for j in heights.size():
+			var h:float=heights[j]
+			var ring:=PackedVector3Array()
+			for corner:Vector2 in [Vector2(-1.,-.52),Vector2(-.72,-1.),Vector2(.74,-.88),Vector2(1.,-.31),Vector2(.81,1.),Vector2(-.61,.95)]:
+				var end_height:=78.+side*5.+corner.x*10.+corner.y*6.
+				ring.append(Vector3(corner.x*27.*extents[j]-side*h*27.+4.*sin(corner.y*2.7+j),h*end_height,side*(corner.y*22.*extents[j]+h*16.)))
+			if j>0:
+				for k in ring.size():
+					var n:=(k+1)%ring.size()
+					var normal:=(ring[k]-prior[k]).cross(ring[n]-ring[k]).normalized()
+					if normal.dot(Vector3(ring[k].x+side*h*17.,0.,ring[k].z-side*h*16.))<0.:normal=-normal
+					var shade:=.78+.16*sin(k*1.9+j*.7)
+					preload("res://bell_pass_cut.gd").triangle(shape,prior[k],ring[k],ring[n],normal,shade)
+					preload("res://bell_pass_cut.gd").triangle(shape,prior[k],ring[n],prior[n],normal,shade)
+			if j==heights.size()-1:
+				for k in range(1,ring.size()-1):preload("res://bell_pass_cut.gd").triangle(shape,ring[0],ring[k],ring[k+1],Vector3.UP,.99)
+			prior=ring
+		var stone:=MeshInstance3D.new();stone.mesh=shape.commit()
+		var finish:=ShaderMaterial.new()
+		finish.shader=preload("res://bell_cutstone.gdshader")
+		finish.set_shader_parameter("aggregate",preload("res://art/lodge_gravel.jpg"))
+		finish.set_shader_parameter("cliff_scan",preload("res://art/limestone_scan.jpg"))
+		finish.set_shader_parameter("fault",true)
+		stone.material_override=finish;block_root.add_child(stone)
+		valley.block(Vector2(world_foot.x,world_foot.z),24.)
+		for j in 3:
+			var q:=Vector2(world_foot.x+side*(16.+j*14.),world_foot.z+side*(10.+j*8.))
+			if valley.road_dist(q)<29.:continue
+			var talus:=a.group(valley,valley.surface(q))
+			talus.rotation.z=side*(.12+j*.035)
+			craft.outcrop(talus,Vector3.UP*(12.-j*2.),Vector3(47.-j*4.,49.-j*9.,35.-j*3.),560+j+int(side))
+			batch(talus,900.)
+	# Tilted stone cheeks follow the cut up to the listening shrine.
+	for sign_:float in [-1.,1.]:
+		var face:=anchor(1117.+sign_*5.,sign_*24.)
+		face.rotation.x=sign_*.16
+		craft.outcrop(face,Vector3.UP*11.,Vector3(28.,53.,19.),49+int(sign_))
+		valley.block(Vector2(face.position.x,face.position.z),9.)
+		batch(face,850.)
+	# Limestone ribs break up the exposed headlands without occupying a road.
+	for reef:Vector2i in [Vector2i(585,4),Vector2i(688,5),Vector2i(1028,4),Vector2i(1163,6),Vector2i(1293,3),Vector2i(1398,4)]:
+		for k in reef.y:
+			var x:=reef.x+k*8.+4.*sin(reef.x+k*3.5)
+			var shore:float=valley.inlet.coast_z(valley,x)
+			var p:=Vector2(x,shore-4.-9.*sin(k*.85))
+			if valley.road_dist(p)<20.:continue
+			var rock:=a.group(valley,valley.surface(p)-Vector3.UP*3.)
+			craft.outcrop(rock,Vector3.ZERO,Vector3(23.+9.*sin(k),14.+6.*cos(k*1.6),17.),reef.x+k)
+			batch(rock,690.)
+	coastal_groves()
+	for section in [[50,161,false,1.],[192,242,false,1.],[552,609,true,1.],[658,712,true,1.],[1025,1085,true,1.],[1383,1420,true,1.],[1042,1088,false,1.]]:
+		descending_wall(section[0],section[1],section[2],section[3])
+
+# A civic roof above one continuous terrace gives the port a distinct skyline.
+func port_loggia()->void:
+	var hall:=anchor(1545.,-56.)
+	var arcade:=a.group(hall,Vector3(0,1.,6.))
+	arcade.rotation.y=PI*.5
+	for bay in range(-3,4):
+		arc(arcade,Vector3(0,0,bay*8.15),3.55,4.4)
+	a.box(hall,Vector3(0,-4.4,0),Vector3(61.,11.,17.),"#b8a185")
+	a.box(hall,Vector3(0,9.65,0),Vector3(60.,1.4,17.),"#ead8b6")
+	var nave:=craft.villa(hall,Vector3(0,10.3,-1.),24.,11.5,0.,1)
+	nave.scale.x=1.60
+	for bx in range(-2,3):
+		a.box(hall,Vector3(bx*7.5,16.,7.65),Vector3(2.2,5.6,.18),"#45716c")
+		a.box(hall,Vector3(bx*7.5,13.2,7.82),Vector3(2.9,.4,.44),"#bc9875")
+	for side:float in [-1.,1.]:
+		var tower:=a.group(hall,Vector3(side*24.,9.8,-1.))
+		var height:=23. if side<0. else 16.
+		a.box(tower,Vector3.UP*height*.5,Vector3(7.4,height,7.4),"#e0cba5")
+		a.box(tower,Vector3.UP*height,Vector3(8.9,1.2,8.9),"#eae0c7")
+		for dx:float in [-2.8,2.8]:
+			for dz:float in [-2.8,2.8]:
+				a.cyl(tower,Vector3(dx,height+3.,dz),.68,.76,5.8,"#f0ddb3",8)
+		for y:float in [.34,.68]:
+			a.box(tower,Vector3(0,height*y,3.75),Vector3(2.,3.3,.13),"#455958")
+		a.box(tower,Vector3.UP*(height+5.9),Vector3(8.4,.65,8.4),"#a98b71")
+		a.cyl(tower,Vector3.UP*(height+8.7),5.9,.15,5.4,"#648884",8)
+	batch(hall,950.)
+
+func descending_wall(start:int,finish:int,lower:bool,side:float)->void:
+	var wall:=a.group(valley)
+	var last:=Vector3.ZERO
+	for x in range(start,finish+1,3):
+		var p:Vector2=valley.road(x,lower)
+		var tangent:Vector2=(valley.road(x+1.,lower)-valley.road(x-1.,lower)).normalized()
+		var at:Vector3=valley.surface(p+tangent.orthogonal()*5.5*side)
+		if x>start:
+			var length:=Vector2(at.x-last.x,at.z-last.z).length()
+			var mid:=at.lerp(last,.5)
+			var orientation:=-atan2(at.z-last.z,at.x-last.x)
+			var foundation:=a.box(wall,mid-Vector3.UP*1.24,Vector3(length+.09,2.82,1.1),"#b4a180")
+			foundation.rotation.y=orientation
+			foundation.rotation.z=atan2(at.y-last.y,length)
+			var cap:=a.box(wall,mid+Vector3.UP*.22,Vector3(length+.08,.24,1.28),"#d7c69f")
+			cap.rotation=foundation.rotation
+		last=at
+	batch(wall,840.)
+
+func coastal_groves()->void:
+	var seeded:=RandomNumberGenerator.new()
+	seeded.seed=8503
+	var citrus:Array[Transform3D]=[]
+	var cypress:Array[Transform3D]=[]
+	for patch:Vector4 in [Vector4(118.,-26.,74.,24.),Vector4(220.,35.,58.,23.),Vector4(520.,-45.,59.,30.),Vector4(634.,53.,61.,26.),Vector4(1038.,-54.,75.,30.),Vector4(1268.,48.,62.,34.),Vector4(1434.,-37.,46.,24.)]:
+		for k in 132:
+			var u:=seeded.randf_range(-1.,1.);var v:=seeded.randf_range(-1.,1.)
+			if u*u+v*v>.96:continue
+			var x:=patch.x+u*patch.z
+			var p:Vector2=valley.road(x,false,patch.y+v*patch.w+3.*sin(u*5.))
+			if valley.road_dist(p)<12. or valley.inlet.depth(valley,p)>-10. or not valley.planting_slope_ok(p):continue
+			var size:=seeded.randf_range(3.9,7.0)
+			var foot:Vector3=valley.surface(p)
+			valley.block(p,.47)
+			if k%6==0:cypress.append(Transform3D(Basis(Vector3.UP,TAU*u).scaled(Vector3(size*.54,size*1.45,size*.57)),foot))
+			else:citrus.append(Transform3D(Basis(Vector3.UP,TAU*v).scaled(Vector3.ONE*size),foot))
+	var canopy:=SurfaceTool.new();canopy.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trees:=preload("res://mediterranean_canopy.gd")
+	for k in 5:
+		var angle:=k*2.4
+		var crown:=Vector3(cos(angle)*.27,.61+.13*sin(angle*1.3),sin(angle)*.27)
+		trees.bank(canopy,crown,Vector2(.46,.46),.47,angle,Color("#516234"),Color("#9eac52"),8)
+	for k in 4:
+		var angle:=k*PI*.5
+		trees.face(canopy,Vector3(sin(angle)*.075,0,cos(angle)*.075),Vector3(sin(angle+1.57)*.075,0,cos(angle+1.57)*.075),Vector3(0,.72,0),Color("#755e45"))
+	var finish:=StandardMaterial3D.new();finish.vertex_color_use_as_albedo=true;finish.vertex_color_is_srgb=true;finish.cull_mode=BaseMaterial3D.CULL_DISABLED
+	canopy.set_material(finish);trees.stand(valley,canopy.commit(),citrus);trees.stand(valley,trees.cypress_mesh(1),cypress)
 func foundry()->void:
 	var yard:Node3D=valley.stations.yard
+	if valley.ferry_basin:
+		# The old casting hall on the inland shelf overlooks the active work yard.
+		var hall:=anchor(19.,-48.)
+		hall.scale=Vector3(1.52,1.48,1.4)
+		hall.rotation.y=-.2
+		valley.block(Vector2(hall.position.x,hall.position.z),16.)
+		a.box(hall,Vector3(0,-3.,0),Vector3(25.,7.,16.),"#a77c52")
+		for x:float in [-10.,10.]:
+			for z:float in [-5.7,5.7]:
+				a.box(hall,Vector3(x,9.,z),Vector3(2.7,19.,2.8),"#a56e49")
+				a.box(hall,Vector3(x,2.1,z),Vector3(4.1,4.2,4.3),"#cbac7c")
+			a.beam(hall,Vector3(x,17.8,-7.),Vector3(x,17.8,7.),.9,"#704c34")
+		a.beam(hall,Vector3(-11.9,17.7,.0),Vector3(11.9,17.7,.0),1.12,"#664630")
+		a.tile_roof(hall,Vector3(0,19.,0),25.,16.)
+		var old_bell:=preload("res://bell_cast.gd").new()
+		hall.add_child(old_bell);old_bell.position=Vector3(0,4.35,0);old_bell.scale=Vector3.ONE*8.4
+		a.beam(hall,Vector3(0,15.8,0),Vector3(0,17.8,0),.34,"#674832")
+		for x:float in [-12.,-3.4]:
+			var stack:=anchor(x,-31.-.5*x)
+			valley.block(Vector2(stack.position.x,stack.position.z),3.0)
+			a.box(stack,Vector3.UP*3.,Vector3(5.8,7.,5.8),"#8f6045")
+			var h:=24. if x< -8. else 16.
+			a.cyl(stack,Vector3.UP*(6.+h*.5),2.45,1.70,h,"#9f694c",12)
+			for fraction:float in [.28,.70,1.]:
+				var r:=lerpf(2.45,1.70,fraction)+.17
+				a.cyl(stack,Vector3.UP*(6.+h*fraction),r,r,.70,"#69503e",12)
+			batch(stack,890.)
 	var workshop:=a.group(yard);var back:=Vector3(-5,0,-10)
 	var lining:=a.box(workshop,back+Vector3(0,.30,-.12),Vector3(6.5,.6,1.8),"#a98a67");lining.material_override=craft.mineral("#b8a083","#8e7661")
 	for k in [0,2]:
@@ -184,8 +386,14 @@ func wind_posts()->void:
 	stop.offsets=PackedFloat32Array([0.,.12,.32,.64,1.])
 	stop.colors=PackedColorArray([Color(1.,.92,.66,.88),Color(1.,.76,.39,.60),Color(1.,.66,.28,.26),Color(.98,.59,.21,.07),Color(.94,.51,.18,0.)])
 	haze_texture.gradient=stop
-	for x in range(1232,1580,19):
-		var p:=anchor(x,5.6)
+	var lantern_stations:=PackedVector2Array()
+	for x in range(1232,1580,19):lantern_stations.append(Vector2(x,0.))
+	if valley.ferry_basin:
+		for x in range(1239,1437,24):lantern_stations.append(Vector2(x,1.))
+	for station in lantern_stations:
+		var x:=station.x
+		var lower:=station.y>0.
+		var p:=anchor(x,5.6,lower)
 		a.cyl(p,Vector3.UP*.72,.35,.25,1.45,"#a59172");a.cyl(p,Vector3.UP*1.55,.23,.42,.35,"#766649")
 		a.cyl(p,Vector3.UP*1.81,.29,.37,.12,"#bb8a55",10)
 		for side in [-1.,1.]:
@@ -201,7 +409,7 @@ func wind_posts()->void:
 		pool.light_color=Color("#ffbd74");pool.light_energy=3.35;pool.omni_range=8.4;pool.hide()
 		verge_lights.append(pool)
 		if fog_x.size()%3==1:
-			var tangent:Vector2=valley.road(x+8.)-valley.road(x)
+			var tangent:Vector2=valley.road(x+8.,lower)-valley.road(x,lower)
 			var mast:=a.group(p,Vector3.UP*2.58);mast.rotation.y=-tangent.angle()
 			a.beam(mast,Vector3.DOWN*.26,Vector3.UP*.20,.038,"#856b49")
 			var ribbon:=a.group(mast,Vector3.UP*.12)

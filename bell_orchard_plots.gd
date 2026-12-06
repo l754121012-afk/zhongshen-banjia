@@ -34,7 +34,7 @@ static func place(land:Node3D)->void:
 		var parcel:Vector4=PLOTS[i]
 		# These two old waterfront fields, including their walls and shader mask,
 		# belong on the dry side after the bay is flooded.
-		if land.get("ferry_basin")==true and parcel.x in [727.,805.]:parcel.z=-parcel.z-10.
+		if land.get("ferry_basin")==true and parcel.x in [727.,805.,884.]:parcel.z=-parcel.z-10.
 		if parcel.x-district_start>242.:
 			flush(land,district)
 			district_start=parcel.x

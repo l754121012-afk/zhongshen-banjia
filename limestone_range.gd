@@ -51,6 +51,9 @@ static func build(land,side:float)->void:
 			var cap:=smoothstep(215.,255.,depth)*(1.-smoothstep(344.,384.,depth))
 			var cleft:=1.-smoothstep(.06,.24,absf(sin(x*.037+rill*1.36+depth*.004)))
 			h+=cap*(5.6*smoothstep(.30,.72,spur)-8.7*cleft)
+			if side>0. and land.ferry_basin:
+				# The harbour opens to sea between the offshore headlands.
+				h-=144.*smoothstep(115.,370.,x)*(1.-smoothstep(1510.,1830.,x))
 			var tuff:=.5+.5*noise.get_noise_2d(x*.61,depth*.63)
 			mesh.set_color(Color(.52+.26*tuff,tuff,clampf(h/120.,.11,.71)))
 			var point:=Vector3(x,h,center+side*(depth+offset))

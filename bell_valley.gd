@@ -1,8 +1,11 @@
 extends Node3D
 
+const Viaduct:=preload("res://cape_road_viaduct.gd")
 const END:=1584.
 const FORK:=504.
-const JOIN:=1024.
+var JOIN:float:
+	get:return 1490. if ferry_basin else 1024.
+const FAR_QUAY:=990.
 const WATCH:=784.
 const CAMP:=584.
 const PLATEAU:=1196.
@@ -16,6 +19,10 @@ var beacon_points:Array[Vector2]=[]
 var signs:Array[Label3D]=[]
 var terrain_rows:Dictionary[int,PackedVector2Array]={}
 var terrain_material:=ShaderMaterial.new()
+const GRADE_START:=460
+const GRADE_END:=1490
+const GRADE_STEP:=5
+var road_cuts:Array[PackedFloat32Array]=[]
 var waters:Node3D
 var ferry:Node3D
 var boat_from:Vector3
@@ -36,24 +43,46 @@ var waystones:Array[Transform3D]=[]
 var rng:=RandomNumberGenerator.new()
 var t:=0.
 
+func orchard_bend_delta(x:float)->float:
+	# Pull the upper elbow inland and bring the lower terrace toward the water.
+	return -30.*(smoothstep(68.,108.,x)-smoothstep(108.,156.,x))+36.*(smoothstep(153.,195.,x)-smoothstep(197.,243.,x))
+
+# Horizontal survey through the eastern cape. Separate the shoulder on the
+# headland from the sheltered approach around the base of the port hill.
+func harbour_bend(x:float)->float:
+	return 51.*(smoothstep(1423.,1480.,x)-smoothstep(1484.,1554.,x))
+
+func cape_bend(x:float)->float:
+	return 83.*(smoothstep(1045.,1150.,x)-smoothstep(1166.,1268.,x))-35.*(smoothstep(1210.,1290.,x)-smoothstep(1292.,1406.,x))
+
+func migrate_cape_lane(p:Vector2)->Vector2:
+	var common:=harbour_bend(p.x)
+	var lower:=cape_bend(p.x)+common*smoothstep(1355.,JOIN,p.x)
+	var former_high:=center(p.x)-common
+	var former_low:=branch(p.x)-lower
+	p.y+=lower if absf(p.y-former_low)<absf(p.y-former_high) else common
+	return p
+
 func center(x:float)->float:
 	var entry:=smoothstep(20.,122.,x)*(1.-smoothstep(END-130.,END-22.,x))
-	var ridge:float=-165.*pow(sin(PI*clampf((x-JOIN)/415.,0.,1.)),2.) if ferry_basin else 0.
-	return ridge+entry*(34.*sin(x*.013)+16.*sin(x*.029)+5.*sin(x*.053))
+	var ridge:float=-165.*pow(sin(PI*clampf((x-1024.)/415.,0.,1.)),2.) if ferry_basin else 0.
+	var overlook:=36.*(smoothstep(480.,542.,x)-smoothstep(545.,650.,x)) if ferry_basin else 0.
+	var switchbacks:=46.*sin((x-12.)*.032)*smoothstep(25.,75.,x)*(1.-smoothstep(215.,290.,x)) if ferry_basin else 0.
+	return (orchard_bend_delta(x)+harbour_bend(x) if ferry_basin else 0.)+switchbacks+overlook+ridge+entry*(34.*sin(x*.013)+16.*sin(x*.029)+5.*sin(x*.053))
 var inlet:=preload("res://ferry_inlet.gd").new()
 var ferry_basin:=false
 var bay_lane:=PackedVector2Array()
-const BAY_ENTRY:=928.
+const BAY_ENTRY:=734.
 func survey_bay_lane()->void:
 	if not ferry_basin:return
 	var mouth:=road(BAY_ENTRY)
-	var quay:=road(864.,true)
+	var quay:=road(767.,true)
 	var gap:=quay.y-mouth.y
-	for station:Vector2 in [Vector2(928,0),Vector2(940,.035),Vector2(949,.09),Vector2(954,.18),Vector2(954,.28),Vector2(948,.39),Vector2(929,.54),Vector2(904,.69),Vector2(879,.84),Vector2(868,.93),Vector2(864,1)]:
+	for station:Vector2 in [Vector2(734,0),Vector2(744,.04),Vector2(752,.12),Vector2(754,.24),Vector2(747,.41),Vector2(731,.56),Vector2(725,.69),Vector2(731,.82),Vector2(751,.93),Vector2(767,1)]:
 		bay_lane.append(Vector2(station.x,mouth.y+station.y*gap))
 
 func bay_lane_gap(p:Vector2)->float:
-	if bay_lane.is_empty() or p.x<855. or p.x>965.:return INF
+	if bay_lane.is_empty() or p.x<718. or p.x>775.:return INF
 	var gap:=INF
 	for i in range(1,bay_lane.size()):
 		gap=minf(gap,p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,bay_lane[i-1],bay_lane[i])))
@@ -62,7 +91,29 @@ func bay_lane_gap(p:Vector2)->float:
 func branch(x:float)->float:
 	var fork:=smoothstep(FORK,FORK+105.,x)*(1.-smoothstep(JOIN-115.,JOIN,x))
 	var basin:=228.*pow(sin(PI*clampf((x-FORK)/(JOIN-FORK),0.,1.)),2.) if ferry_basin else 0.
-	return center(x)+basin+fork*(54.+19.*sin((x-FORK)*.021))
+	if ferry_basin:basin+=138.*smoothstep(527.,752.,x)*(1.-smoothstep(924.,1084.,x))
+	var lane:=center(x)+basin+fork*(54.+19.*sin((x-FORK)*.021))
+	if ferry_basin and x>945.:
+		var coast:=cape_bend(x)+176.-92.*smoothstep(1010.,1335.,x)+22.*sin((x-988.)*.031)+9.*sin(x*.049)
+		coast=lerpf(coast,center(x),smoothstep(1355.,JOIN,x))
+		lane=lerpf(lane,coast,smoothstep(945.,1040.,x))
+	return lane
+func migrate_old_lane(p:Vector2)->Vector2:
+	var x:=p.x
+	if x>25. and x<290.:
+		var shift:=46.*sin((x-12.)*.032)*smoothstep(25.,75.,x)*(1.-smoothstep(215.,290.,x))
+		return Vector2(x,p.y+shift)
+	if x<=FORK or x>=1024.:return p
+	var u:=clampf((x-FORK)/(1024.-FORK),0.,1.)
+	var old_gap:=228.*pow(sin(PI*u),2.)+smoothstep(FORK,FORK+105.,x)*(1.-smoothstep(909.,1024.,x))*(54.+19.*sin((x-FORK)*.021))
+	var side:=p.y-center(x)
+	if absf(x-515.)<125. and absf(side)<9.:return p
+	if side<old_gap*.5:return p
+	if x>=855. and x<980.:
+		var to_x:=FAR_QUAY+maxf(0.,x-862.)
+		return road(to_x,true,clampf(side-old_gap,-3.,3.))
+	return road(x,true,clampf(side-old_gap,-8.,10.))
+
 func altitude(x:float)->float:
 	return 13.+57.*(1.-smoothstep(100.,436.,x))+43.*smoothstep(436.,680.,x)*(1.-smoothstep(888.,1112.,x))+37.*smoothstep(1048.,1140.,x)*(1.-smoothstep(1240.,1420.,x))-11.*smoothstep(1408.,1544.,x)+4.*sin(x*.016)*smoothstep(0.,80.,x)*(1.-smoothstep(1480.,1564.,x))
 # The outer rut has settled into the hillside on the first descent.
@@ -82,9 +133,42 @@ func ground(p:Vector2)->float:
 		h=lerpf(h,natural_ground(road(p.x,false,-4.2))-.08,pad)
 	if absf(p.x-1112.)<15.:
 		var terrace:=road(1112.,false,6.6)
-		var w:=1.-smoothstep(4.,13.,p.distance_to(terrace))
+		var w:=(1.-smoothstep(4.,13.,p.distance_to(terrace)))*smoothstep(3.6,6.2,p.y-center(p.x))
 		h=lerpf(h,natural_ground(terrace),w)
+	if not road_cuts.is_empty() and p.x>GRADE_START and p.x<GRADE_END:
+		var upper:=absf(p.y-center(p.x))
+		var lower:=absf(p.y-branch(p.x))
+		var shoulder:=1.-smoothstep(6.,22.,minf(upper,lower))
+		if shoulder>0.:
+			var sample:float=(p.x-GRADE_START)/GRADE_STEP
+			var i:=floori(sample)
+			var outer:=smoothstep(0.,1.,upper/maxf(.01,upper+lower))
+			var crest:=lerpf(road_cuts[0][i],road_cuts[0][i+1],sample-i)
+			var shore:=lerpf(road_cuts[1][i],road_cuts[1][i+1],sample-i)
+			var diverged:=smoothstep(8.,32.,absf(branch(p.x)-center(p.x)))
+			h+=lerpf(minf(crest,shore),lerpf(crest,shore,outer),diverged)*shoulder
 	return h
+
+# Cut high spots to a maximum centreline grade using actual bend length.
+func survey_grades()->void:
+	var cuts:Array[PackedFloat32Array]=[]
+	for lower:bool in [false,true]:
+		var original:=PackedFloat32Array()
+		var lengths:=PackedFloat32Array()
+		var prior:=road(GRADE_START,lower)
+		for x in range(GRADE_START,GRADE_END+1,GRADE_STEP):
+			var at:=road(x,lower)
+			original.append(ground(at));lengths.append(prior.distance_to(at));prior=at
+		var bed:=original.duplicate()
+		for i in range(1,bed.size()):bed[i]=minf(bed[i],bed[i-1]+lengths[i]*.27)
+		for i in range(bed.size()-2,-1,-1):bed[i]=minf(bed[i],bed[i+1]+lengths[i+1]*.27)
+		for i in bed.size():
+			bed[i]-=original[i]
+			if lower:
+				var x:=GRADE_START+i*GRADE_STEP
+				bed[i]*=1.-smoothstep(WATCH-58.,WATCH-15.,x)*(1.-smoothstep(FAR_QUAY+18.,FAR_QUAY+66.,x))
+		cuts.append(bed)
+	road_cuts=cuts
 
 func natural_ground(p:Vector2)->float:
 	var x:=p.x
@@ -92,9 +176,34 @@ func natural_ground(p:Vector2)->float:
 	var split:=branch(x)-center(x)
 	var old_weight:=smoothstep(4.,maxf(8.,split*.80),z)*smoothstep(5.,65.,split)
 	var depression:=old_weight*13.*smoothstep(FORK,FORK+200.,x)*(1.-smoothstep(JOIN-230.,JOIN,x))
+	# The orchard overlook divides here: the rim carries the mountain road,
+	# while the ferry lane drops back to the original surveyed quay.
+	var rim:=0.
+	if ferry_basin:
+		rim=48.*smoothstep(390.,500.,x)*(1.-.43*smoothstep(510.,647.,x))*(1.-smoothstep(740.,1010.,x))
+		rim*=1.-old_weight*smoothstep(FORK,FORK+165.,x)
 	var d:=minf(absf(z),absf(z-split))
 	var bank:=smoothstep(5.3,26.,d)
-	var h:=crossfall(x)*clampf(z,-7.,7.)*(1.-smoothstep(10.,24.,d))+altitude(x)-depression+bank*(3.*sin(x*.024+z*.075)+3.8*sin(z*.064)+2.)
+	if ferry_basin:
+		var coast_height:=-1.4+16.*smoothstep(FAR_QUAY+8.,1160.,x)+3.*sin(x*.022)*smoothstep(1000.,1130.,x)
+		# Raise the coast road onto the shoulder, then descend through the cove.
+		coast_height+=30.*(smoothstep(1022.,1149.,x)-smoothstep(1160.,1340.,x))
+		depression=old_weight*(altitude(x)-coast_height)*smoothstep(562.,776.,x)*(1.-smoothstep(1320.,JOIN-24.,x))
+	var h:=crossfall(x)*clampf(z,-7.,7.)*(1.-smoothstep(10.,24.,d))+altitude(x)+rim-depression+bank*(3.*sin(x*.024+z*.075)+3.8*sin(z*.064)+2.)
+	if ferry_basin and x>1035. and x<1425.:
+		var nose:float=(smoothstep(1035.,1132.,x)-smoothstep(1150.,1243.,x))+.68*(smoothstep(1284.,1342.,x)-smoothstep(1355.,1425.,x))
+		var seaward:=z-split
+		# A lower, slanting rock spine in front of the road, with a drainage
+		# hollow behind it. The opposing side rises into the inland shoulder.
+		h+=nose*(9.*smoothstep(27.,66.,seaward)-14.*smoothstep(72.,120.,seaward))
+		h+=nose*15.*smoothstep(11.,54.,-seaward)*(1.-smoothstep(76.,134.,-seaward))
+	if ferry_basin and x>478. and x<817.:
+		# A shallow saddle between the orchards opens the view to both slips.
+		var axis:=41.+(x-505.)*.77
+		var hollow:=1.-smoothstep(36.,112.,absf(p.y-axis))
+		h-=27.*smoothstep(478.,602.,x)*(1.-smoothstep(644.,817.,x))*hollow
+	if ferry_basin and x>685. and x<1050. and absf(z-split)<33.:
+		h=maxf(h,-1.1)
 	h+=smoothstep(36.,118.,-z)*(25.+14.*sin(x*.012)+9.*sin(z*.058))
 	h-=smoothstep(28.,125.,z-split)*(18.+12.*sin(x*.008))
 	# The orchard descends in cultivated steps; the spring has scoured a
@@ -120,6 +229,9 @@ func natural_ground(p:Vector2)->float:
 # Interpolate the same two triangles used by the landscape. On distant hills the
 # mesh is coarse, so analytic heights would leave small houses and trees floating.
 func surface(p:Vector2)->Vector3:
+	if ferry_basin and p.x>=Viaduct.START and p.x<=Viaduct.END:
+		var lateral:=p.y-branch(p.x)
+		if absf(lateral)<=Viaduct.HALF:return Viaduct.deck(self,p.x,lateral)
 	var x:=floori(p.x/5.)*5
 	if not terrain_rows.has(x) or not terrain_rows.has(x+5):return Vector3(p.x,ground(p),p.y)
 	var a:PackedVector2Array=terrain_rows[x]
@@ -145,8 +257,13 @@ func surface(p:Vector2)->Vector3:
 func road(x:float,old:=false,lateral:=0.)->Vector2:return Vector2(x,(branch(x) if old else center(x))+lateral)
 
 func ferry_reserve(p:Vector2)->bool:
-	if not ferry_basin or p.x<685. or p.x>885.:return false
-	return inlet.radius(self,p)<1.22 or (p.x>=770. and p.x<=877. and p.y>=branch(p.x)-5. and p.y<branch(p.x)+83.)
+	if not ferry_basin or p.x<180. or p.x>1490.:return false
+	return inlet.depth(self,p)>-3. or (p.x>=770. and p.x<=877. and p.y>=branch(p.x)-5. and p.y<branch(p.x)+83.)
+
+func planting_slope_ok(p:Vector2)->bool:
+	var span_x:=absf(surface(p+Vector2.RIGHT*1.5).y-surface(p-Vector2.RIGHT*1.5).y)
+	var span_z:=absf(surface(p+Vector2.DOWN*1.5).y-surface(p-Vector2.DOWN*1.5).y)
+	return span_x*span_x+span_z*span_z<5.76
 
 func dry_bank(at: Vector3) -> bool:
 	if ferry_reserve(Vector2(at.x,at.z)):return false
@@ -168,13 +285,18 @@ func region(x:float)->int:
 	return 4
 func road_dist(p:Vector2)->float:return minf(bay_lane_gap(p),minf(absf(p.y-center(p.x)),absf(p.y-branch(p.x))))
 func valid(p:Vector2)->bool:
-	if ferry_basin and absf(p.x-WATCH)<85. and inlet.radius(self,p)<1.02:return false
+	if ferry_basin and Viaduct.blocked(self,p,.47):return false
+	if ferry_basin and p.x>180. and p.x<1490. and inlet.depth(self,p)>-.8:return false
 	if p.x< -16. or p.x>END+18. or p.y<center(p.x)-40. or p.y>branch(p.x)+43.:return false
 	for obstacle in solids:
 		if absf(obstacle.x-p.x)<obstacle.y and Vector2(obstacle.x,obstacle.z).distance_squared_to(p)<obstacle.y*obstacle.y:return false
 	return true
 func vehicle_clear(p:Vector2,yaw:float)->bool:
 	if not valid(p):return false
+	if ferry_basin and p.x>Viaduct.START-3. and p.x<Viaduct.END+3.:
+		var axle_tip:=Vector2.from_angle(yaw)*1.63
+		for point in [p-axle_tip,p,p+axle_tip]:
+			if Viaduct.blocked(self,point,1.05):return false
 	var axle:=Vector2.from_angle(yaw)*1.63
 	for obstacle in solids:
 		if absf(p.x-obstacle.x)>obstacle.y+3.:continue
@@ -198,10 +320,14 @@ func mesh_strip(x0:int,x1:int)->void:
 	for x in range(x0,x1+1,5):
 		var z0:=center(x);var z1:=branch(x)
 		var across:Array[float]=[-180.,-100.,-55.,(-47. if x>1480 else -55.),(-36. if x>1480 else -30.),-30.,(-23. if x>1480 else -30.),-17.,(-12. if x>1480 else -17.),-9.,-5.,-3.6,0.,3.6,5.,8.]
-		for k in range(1,9):across.append(8.+maxf(0.,z1-z0-16.)*k/9.)
+		var intervals:=24 if ferry_basin else 9
+		for k in range(1,intervals):across.append(8.+maxf(0.,z1-z0-16.)*k/float(intervals))
 		var side:=maxf(z1-z0,16.)
 		# Shared strip boundaries and the placement sampler use matching column indices.
 		if ferry_basin:
+			across.append(z1-z0)
+			var shore:=inlet.coast_z(self,x)-z0
+			for offset:float in [-36.,-25.,-16.,-9.,-4.,0.,4.,9.,19.]:across.append(shore+offset)
 			for off:float in [18.,22.,25.,29.,34.,40.,49.,58.,69.,78.,86.,92.,98.,104.,116.]:across.append(side+off)
 		for add:float in [-8.,-5.,-3.6,0.,3.6,5.,9.,16.,26.,42.,64.,110.,190.]:across.append(side+add)
 		across.sort();rowsize=across.size()
@@ -209,9 +335,10 @@ func mesh_strip(x0:int,x1:int)->void:
 		for off in across:
 			var pt:=Vector2(x,z0+off)
 			var pos:=Vector3(pt.x,ground(pt),pt.y)
+			if ferry_basin:pos.y-=Viaduct.excavation(self,pt)
 			samples.append(Vector2(pt.y,pos.y))
 			var n:=Vector3(ground(pt-Vector2(.5,0))-ground(pt+Vector2(.5,0)),1.,ground(pt-Vector2(0,.5))-ground(pt+Vector2(0,.5))).normalized()
-			st.set_normal(n);st.set_uv(Vector2(pt.y-z0,pt.y-z1));st.add_vertex(pos)
+			st.set_normal(n);st.set_uv2(Vector2(inlet.depth(self,pt) if ferry_basin else -300.,0.));st.set_uv(Vector2(pt.y-z0,pt.y-z1));st.add_vertex(pos)
 			verts+=1
 		terrain_rows[x]=samples
 	for i in range(verts-rowsize):
@@ -238,7 +365,7 @@ func populate()->void:
 		if ferry_reserve(p) or road_dist(p)<8. or (absf(x-WATCH)<28 or absf(x-CAMP)<30 or x>END-70):continue
 		var here:=surface(p)
 		if region(x) in [0,2,4] or rng.randf()>.77:
-			if dry_bank(here):near_trees.append(xf(here+Vector3.UP*h*.55,Vector3(h*.32,h*1.10,h*.35)))
+			if dry_bank(here) and planting_slope_ok(p):near_trees.append(xf(here+Vector3.UP*h*.55,Vector3(h*.32,h*1.10,h*.35)))
 		else:
 			var span:=rng.randf_range(1.8,7.3)
 			stone_transforms.append(xf(here,Vector3(span,span*rng.randf_range(.65,1.8),span*.93),rng.randf()*TAU))
@@ -375,21 +502,28 @@ func build_sites()->void:
 	captain=a.courier(ferry,true);preload("res://bell_household.gd").new().dress(captain,true);captain.position=Vector3(1.,.2,0);captain.rotation.y=-PI/2
 	ferry.position=boat_from
 	var basin:=a.box(port,Vector3(11,-1.,59.),Vector3(102.,.20,88.),"#5798a1")
-	var sea_mat:=ShaderMaterial.new();sea_mat.shader=preload("res://tide_sea.gdshader");basin.material_override=sea_mat;sea_mat.set_shader_parameter("harbour_shelf",true)
+	var sea_mat:=ShaderMaterial.new();sea_mat.shader=preload("res://tide_sea.gdshader");basin.material_override=sea_mat;sea_mat.set_shader_parameter("harbour_shelf",true);sea_mat.set_shader_parameter("open_cove",ferry_basin)
 	for point:float in [65.,FORK-9.,FORK+95.,FORK+105.,WATCH-65.,WATCH+65.,JOIN+45.,PLATEAU+180.,END-50.]:
 		var old:bool=point>FORK and point<JOIN
-		var p:=road(point,old,7.);var shrine:=site(p)
+		var p:=road(point,old,7.)
+		if ferry_basin and inlet.depth(self,p)>-2.:continue
+		var shrine:=site(p)
 		a.column(shrine,Vector3.ZERO,1.48);a.cyl(shrine,Vector3.UP*1.72,.39,.54,.4,"#9a785b")
 		var glow:=a.ball(shrine,Vector3.UP*2.12,Vector3(.52,.71,.52),"#e8b467",true);beacons.append(glow);beacon_points.append(p);block(p,.68)
 func build()->void:
 	survey_bay_lane()
-	if ferry_basin:inlet.level=natural_ground(road(WATCH,true,9.))-2.4
+	if ferry_basin:
+		inlet.level=-3.8
+		survey_grades()
 	rng.seed=31644;terrain_material.shader=preload("res://bell_ground.gdshader")
 	terrain_material.set_shader_parameter("limestone_scan",preload("res://art/limestone_scan.jpg"))
+	terrain_material.set_shader_parameter("shore_beds",preload("res://art/limestone_beds.jpg"))
 	terrain_material.set_shader_parameter("aggregate",preload("res://art/lodge_gravel.jpg"))
 	terrain_material.set_shader_parameter("hillside_scrub",preload("res://art/hillside_scrub.jpg"))
 	for x in range(-30,int(END)+30,150):mesh_strip(x,x+150)
+	if ferry_basin:Viaduct.build(self)
 	populate();build_sites()
 	if ferry_basin:inlet.build(self)
-	waters=a.box(self,Vector3(END*.5,-4.,128),Vector3(END*2.+600,.4,344),"#478e96")
+	waters=a.box(self,Vector3(END*.5,-4.,(540. if ferry_basin else 128.)),Vector3(END*2.+600,.4,(1770. if ferry_basin else 344.)),"#478e96")
 	var wave:=ShaderMaterial.new();wave.shader=preload("res://tide_sea.gdshader");waters.material_override=wave;wave.set_shader_parameter("harbour_shelf",true)
+	if ferry_basin:wave.set_shader_parameter("open_cove",true)

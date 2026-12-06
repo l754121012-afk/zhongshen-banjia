@@ -42,7 +42,15 @@ func read_area(job,world)->void:
 		var back:=PackedVector2Array()
 		for x in range(0,int(job.END)+1,4):main.append(job.land.road(x))
 		for x in range(int(job.land.FORK),int(job.land.JOIN)+1,4):back.append(job.land.road(x,true))
-		paths.assign([main,back,job.mill_spur,job.canal_spur])
+		paths.assign([main,job.mill_spur,job.canal_spur])
+		if job.land.ferry_basin:
+			var segment:=PackedVector2Array()
+			for point in back:
+				if job.land.inlet.depth(job.land,point)<0.:segment.append(point)
+				elif not segment.is_empty():
+					paths.append(segment);segment=PackedVector2Array()
+			if not segment.is_empty():paths.append(segment)
+		else:paths.append(back)
 		if not job.land.bay_lane.is_empty():
 			paths.append(job.land.bay_lane);inlet_polygon=job.land.inlet.outline(job.land)
 		marks={"铸钟山":job.land.road(0.),"帆匠营地":job.land.road(job.land.CAMP,true),"旧渡湾":job.land.road(job.land.WATCH,true,8.6),"石耳山口":job.land.road(job.coast.HORN),"果园":job.land.road(248.,false,6.),"磨坊岔口":job.land.road(431.,false,-9.),"渠首沿岸路":job.land.road(job.CANAL_EXIT_X,false,3.2),"码头":job.land.road(job.END)}
@@ -127,7 +135,7 @@ func _draw()->void:
 	draw_rect(Rect2(Vector2.ZERO,PANEL),INK)
 	var frame:=Rect2(3,3,182,106)
 	draw_rect(frame,WATER if sea else LAND)
-	if not inlet_polygon.is_empty() and absf(point.x-terrain.WATCH)<90.+105./scale_m:
+	if not inlet_polygon.is_empty():
 		var basin:=PackedVector2Array()
 		for p in inlet_polygon:basin.append(project(p))
 		draw_colored_polygon(basin,WATER)

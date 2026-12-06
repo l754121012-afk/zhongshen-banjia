@@ -3,6 +3,7 @@ render_mode cull_disabled;
 #include "res://quarry_limestone.gdshaderinc"
 uniform sampler2D aggregate : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cliff_scan : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform bool fault=false;
 varying vec3 world;
 varying vec3 surface_axis;
 varying float facet_tone;
@@ -43,6 +44,21 @@ void fragment(){
 	float height=scan.r*(.19-.09*smoothstep(28.,96.,length(VERTEX)));
 	NORMAL=normalize(max(abs(det),.0000001)*NORMAL-sign(det)*(dFdx(height)*u+dFdy(height)*v));
 	ALBEDO=chalk*(.81+.24*pores+.1*casts.b)*(.70+.30*facet_tone)*(1.-fissure*.33)*(1.-.42*wall*chipped);
+	float sunward=clamp(.55+.33*surface_axis.z-.26*surface_axis.x,.16,1.);
+	ALBEDO=mix(ALBEDO,vec3(.56,.42,.29)*(.88+.12*scan.g),.29+.15*sunward);
+	float sky=.45+.55*clamp(surface_axis.y+.43,0.,1.);
+	EMISSION=ALBEDO*vec3(.17,.18,.21)+vec3(.064,.077,.115)*sky;
+	if(fault){
+		// Strong tilted joints interrupt the horizontal limestone courses.
+		vec2 face=vec2(world.x+.36*world.z,world.y);
+		float weather=texture(aggregate,face*.039).r;
+		float panel=fract(face.x*.077-face.y*.035+.14*sin(face.y*.084)+.09*weather);
+		float vein=1.-smoothstep(.007,.042,min(panel,1.-panel));
+		float sun=clamp(.53+.46*surface_axis.x+.31*surface_axis.z,.05,1.);
+		vec3 mineral=mix(vec3(.29,.265,.265),vec3(.59,.49,.37),sun);
+		ALBEDO=mix(ALBEDO,mineral*(.80+.26*weather)*(1.-.47*vein),.76);
+		EMISSION=ALBEDO*vec3(.24,.255,.29)+vec3(.028,.034,.043);
+	}
 	ROUGHNESS=.92;
 	SPECULAR=.14;
 }

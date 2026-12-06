@@ -17,11 +17,15 @@ func events(job)->Dictionary:
 		if job.return_trip:
 			add(rows,"open_port","回白帆港码头",job.land.surface(job.land.road(job.END)))
 		elif job.ferry_story and not job.learned:
+			if job.old_road and job.pos.x>=job.land.FAR_QUAY-6.:
+				add(rows,"cape_return","沿海岬路上行，从港前路口回山路",job.land.surface(job.land.road(job.land.JOIN)))
 			if job.pos.x<=job.land.FORK+70. and not job.old_road:
 				add(rows,"bay_fork","下山，在双弯转入旧渡湾",job.land.surface(job.land.road(job.land.FORK+33.,true)))
 			if not job.old_road and job.pos.x>job.land.FORK+70.:
 				add(rows,"bay_descent","回湾坡 · 从山脊下湾",job.land.surface(job.land.bay_lane[1]))
 			add(rows,"family_call","旧渡湾 · 向船主学红帆的船号",job.land.surface(job.land.road(job.land.WATCH,true,8.6)))
+		elif job.ferry_story and job.learned and job.old_road and job.pos.x>=job.land.FAR_QUAY-4.:
+			add(rows,"bell_port","沿灯房外的海岬路进白帆港",job.land.harbor_frame.global_position)
 		elif job.ferry_story and job.learned and job.pos.x<job.coast.HORN-18.:
 			add(rows,"stone_pass","沿渡湾上坡，翻过石耳山口",job.land.surface(job.land.road(job.coast.HORN)))
 			add(rows,"bell_port","白帆港吊钟架",job.land.harbor_frame.global_position)

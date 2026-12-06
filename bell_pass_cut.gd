@@ -8,10 +8,10 @@ const SCAN := preload("res://art/limestone_scan.jpg")
 const SECTIONS := [
 	Vector4(267.,315.,-8.6,11.8),Vector4(317.,357.,-10.3,13.5),
 	Vector4(384.,410.,-14.8,7.2),Vector4(1049.,1080.,-19.4,9.8),
-	Vector4(1098.,1146.,-18.5,12.2),Vector4(1260.,1299.,-17.3,10.8),
+	Vector4(1085.,1156.,-19.5,48.2),Vector4(1103.,1150.,25.5,37.4),Vector4(1260.,1299.,-17.3,10.8),
 	Vector4(282.,301.,12.2,2.2),Vector4(326.,348.,14.7,3.2),
 	Vector4(365.,376.,13.9,1.8),Vector4(395.,408.,15.1,2.8),Vector4(454.,491.,-39.1,10.7),
-	Vector4(475.,512.,-44.5,15.8),Vector4(456.,487.,29.5,8.4)]
+	Vector4(475.,512.,-44.5,15.8),Vector4(450.,472.,34.5,2.5)]
 
 static func toe_distance(section:Vector4,x:float)->float:
 	var u:=inverse_lerp(section.x,section.y,x)

@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 uniform vec4 shallows:source_color=vec4(.25,.62,.61,1);
 uniform vec4 deep:source_color=vec4(.10,.34,.49,1);
+uniform bool open_cove=false;
 uniform bool harbour_shelf=false;
 varying vec2 coast;
 
@@ -55,5 +56,18 @@ void fragment() {
 		NORMAL=normalize((VIEW_MATRIX*vec4(surface_normal,0.)).xyz);
 		SPECULAR=.14+.055*windward;
 		ROUGHNESS=.66-.11*windward;
+		if(open_cove){
+			float current=.5+.5*sin(.019*p.x+.008*p.y+sin(.012*p.y));
+			vec3 teal=mix(vec3(.024,.175,.218),vec3(.042,.29,.28),current);
+			float curls=.5+.5*sin(p.y*.48+.9*sin(p.x*.22)+.44*t);
+			float ripples=smoothstep(.83,.99,curls)*smoothstep(.18,.88,patch);
+			ALBEDO=teal+vec3(.073,.104,.087)*ripples*(.18+.82*nearby);
+			float inlet_light=smoothstep(610.,860.,p.x)*(1.-smoothstep(1020.,1350.,p.x));
+			float ribbon=.5+.5*sin(.014*p.x-.032*p.y+.72*sin(.024*p.x));
+			vec3 reflected=mix(vec3(.035,.13,.18),vec3(.063,.32,.30),ribbon);
+			EMISSION=teal*.44+inlet_light*reflected*.34;
+			float fade=1.-smoothstep(110.,430.,sea_distance);
+			NORMAL=normalize((VIEW_MATRIX*vec4(normalize(vec3(-dx*.16*fade,1.,-dz*.16*fade)),0.)).xyz);
+		}
 	}
 }

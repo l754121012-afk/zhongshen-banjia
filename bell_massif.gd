@@ -174,6 +174,7 @@ static func slope_groves(land)->void:
 			var x:=patch.x+t*patch.z
 			var z:float=land.center(x)+patch.y+delta*patch.w+sin(t*5.)*9.
 			var p:=Vector2(x,z)
+			if land.ferry_basin and land.inlet.depth(land,p)>-7.:continue
 			if land.road_dist(p)<26. or sin(t*8.-delta*4.)+.54*cos(delta*7.)<-.6:continue
 			var foot:Vector3=land.surface(p)-Vector3.UP*.20
 			var size:=rng.randf_range(4.3,6.9)
